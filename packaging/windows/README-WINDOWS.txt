@@ -25,4 +25,6 @@ CONTROLS
 FILES
   Settings, screenshots and logs: %APPDATA%\sloparena
 
+Guide with troubleshooting (Turkce / English):
+  https://github.com/karimon1/sloparena/blob/main/docs/WINDOWS.md
 Source code: https://github.com/karimon1/sloparena

@@ -4,7 +4,7 @@
 
 *A continuous broadcast from Sublevel 9.*
 
-SLOPARENA is a fast multiplayer arena shooter for Linux. It's native C++20 with OpenGL 3.3
+SLOPARENA is a fast multiplayer arena shooter for Windows and Linux. It's native C++20 with OpenGL 3.3
 core, SDL3, OpenAL Soft and ENet, and has no engine or web runtime. It's set in a surreal
 low-budget future that looks like a late-90s institutional broadcast: brutalist office
 interiors, harsh fluorescent light, sickly green-yellow and cold blue, crushed shadows, analog
@@ -38,7 +38,8 @@ To install the `sloparena` command and a menu entry for your user (no root neede
 
 ### Windows
 
-Download `SLOPARENA-windows-x64.zip` from the
+**Step-by-step guide: [docs/WINDOWS.md](docs/WINDOWS.md) (Türkçe / English)**, with installing, updating,
+playing with a friend and troubleshooting. In short: download `SLOPARENA-windows-x64.zip` from the
 [latest release](https://github.com/karimon1/sloparena/releases/latest), extract it and run
 `sloparena.exe`. Windows and Linux players can join each other's servers: the network protocol is
 identical. The Windows build is produced by GitHub Actions (MSYS2 / MinGW-w64, see
@@ -192,7 +193,7 @@ bandwidth, packet loss, snapshot rate and prediction error.
 | `assets/` | generated models and the bundled font (DejaVu Sans Mono, see its LICENSE) |
 | `config/` | example client/server configuration |
 | `tests/` | test suite, shader validation, multi-process multiplayer test |
-| `docs/` | [NETWORKING.md](docs/NETWORKING.md), [SHADER_GUIDE.md](docs/SHADER_GUIDE.md), [MAP_FORMAT.md](docs/MAP_FORMAT.md) |
+| `docs/` | [WINDOWS.md](docs/WINDOWS.md), [NETWORKING.md](docs/NETWORKING.md), [SHADER_GUIDE.md](docs/SHADER_GUIDE.md), [MAP_FORMAT.md](docs/MAP_FORMAT.md) |
 | `third_party/` | ENet 1.3.18 (MIT), stb_truetype (public domain), Khronos GL headers (MIT), vendored |
 
 ## Credits and licenses

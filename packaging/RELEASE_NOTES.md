@@ -82,7 +82,8 @@
 
 ### Windows
 Download `SLOPARENA-windows-x64.zip`, extract it anywhere and run `sloparena.exe`. Read
-`README-WINDOWS.txt` for hosting and joining.
+`README-WINDOWS.txt` for hosting and joining. Step-by-step guide (Türkçe / English):
+https://github.com/karimon1/sloparena/blob/main/docs/WINDOWS.md
 
 ### Linux
 Build from source: `./run_game.sh` (see README.md and DEVELOPMENT_ENVIRONMENT.md).

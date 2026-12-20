@@ -90,7 +90,7 @@ All of this runs in `GameWorld` on the server; clients only display the result.
   and a head volume (13 units wide, 13.5 high). Both are lower when crouched. The ray is tested
   against the rewound position and stance. Passing beside the head is a miss.
 * **Damage.** Body hits deal `WeaponDef::damage`, head hits multiply it by `headMul`. Armor then
-  absorbs half, rounded down, while it lasts. Splash damage has no zones.
+  absorbs 35%, rounded down, while it lasts. Splash damage has no zones.
 * **Aiming.** `BTN_AIM` raises the optic of a weapon that has one. The server times the raise
   itself (180 ms) and narrows the spread from `spread` to `adsSpread`. A modified client cannot skip
   it. Shots start at the eye and follow the yaw/pitch of the command; while aiming, the client
