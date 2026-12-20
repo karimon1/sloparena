@@ -398,3 +398,79 @@ TEST(net_older_protocol_is_rejected) {
     netShutdown();
     h.sv.stop();
 }
+
+TEST(net_grenade_throw_is_seen_by_the_other_client) {
+    Harness h;
+    std::string err;
+    CHECK(h.sv.start(testConfig(37988), err));
+    ClientSession a, b;
+    CHECK(a.connect("127.0.0.1", 37988, "THROWER", err));
+    CHECK(b.connect("127.0.0.1", 37988, "WATCHER", err));
+    h.clients = {&a, &b};
+    h.inputs.resize(2);
+    h.pump(4.0, [&] { return a.inGame() && b.inGame(); });
+    CHECK(a.inGame() && b.inGame());
+    if (!a.inGame() || !b.inGame()) return;
+    GameWorld& w = *h.sv.world();
+    h.pump(6.0, [&] { return w.matchState() == MatchState::Live; });
+    Player &pa = w.players()[a.clientId()], &pb = w.players()[b.clientId()];
+    pa.pm = pb.pm = PlayerMove{};
+    pa.pm.origin = {-420, 0.5f, 250};
+    pb.pm.origin = {-420, 0.5f, -450};
+    h.inputs[0].yaw = -90;
+    h.pump(0.3);
+    a.takeEvents();
+    b.takeEvents();
+    a.takeLocalEvents();
+
+    // the arm goes up and stays up while the button is held, on the other client too
+    h.inputs[0].buttons = BTN_GRENADE;
+    h.pump(0.8);
+    const RemotePlayerView* seen = nullptr;
+    auto views = b.remotePlayers();
+    seen = findRemote(views, a.clientId());
+    CHECK(seen && std::fabs(seen->throwMs - kThrowRaiseMs) <= 3.0f);
+    CHECK_NEAR(a.localThrowMs(), kThrowRaiseMs, 0.1);
+    CHECK(w.projectiles().empty() && pa.grenades == kGrenadeStart);
+
+    h.inputs[0].buttons = 0;
+    float lastThrow = kThrowRaiseMs;
+    bool swung = false, flew = false;
+    Vec3 first, latest;
+    h.pump(1.5, [&] {
+        auto v = b.remotePlayers();
+        if (auto* r = findRemote(v, a.clientId())) {
+            if (r->throwMs > 0) CHECK(r->throwMs >= lastThrow - 3.1f);  // never runs backwards
+            if (r->throwMs > kThrowReleaseMs) swung = true;
+            if (r->throwMs > 0) lastThrow = r->throwMs;
+        }
+        for (const ProjectileView& p : b.projectiles()) {
+            if (!p.grenade) continue;
+            if (!flew) first = p.pos;
+            flew = true;
+            latest = p.pos;
+        }
+        return false;
+    });
+    CHECK(swung);
+    CHECK(flew);
+    CHECK(latest.z < first.z - 200);
+    CHECK(a.lastSnapshot().grenades == kGrenadeStart - 1);
+    bool predicted = false;
+    for (const LocalEvent& e : a.takeLocalEvents()) predicted |= e.type == LocalEvent::Throw;
+    CHECK(predicted);
+    h.pump(1.0);
+    for (ClientSession* c : {&a, &b}) {
+        int thrown = 0, exploded = 0;
+        for (const GameEvent& e : c->takeEvents()) {
+            thrown += e.type == EventType::GrenadeThrow && e.a == a.clientId();
+            exploded += e.type == EventType::Explosion && e.b == 1 && e.a == a.clientId();
+        }
+        CHECK(thrown == 1);
+        CHECK(exploded == 1);
+    }
+    CHECK(b.projectiles().empty());
+    a.disconnect();
+    b.disconnect();
+    h.sv.stop();
+}

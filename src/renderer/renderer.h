@@ -38,6 +38,14 @@ struct RenderItem {
 
 struct RenderProjectile {
     Vec3 pos, vel;
+    bool grenade = false;
+    float spin = 0;  // tumble angle, degrees
+};
+
+// Soot left on the ground by an explosion.
+struct RenderScorch {
+    Vec3 pos;
+    float radius;
 };
 
 struct ViewModelState {
@@ -50,6 +58,7 @@ struct ViewModelState {
     float flashPhase = 0;
     float ads = 0;    // 0 hip .. 1 aimed
     float bolt = 0;   // bolt travel 0..1 (SIGNOFF)
+    float throwMs = 0;  // grenade throw in progress
 };
 
 struct SceneView {
@@ -58,6 +67,7 @@ struct SceneView {
     std::vector<RenderPlayer> players;
     std::vector<RenderItem> items;
     std::vector<RenderProjectile> rockets;
+    std::vector<RenderScorch> scorches;
     std::vector<DynamicLight> dyn;
     ViewModelState vm;
     bool drawProps = true;
@@ -106,6 +116,7 @@ private:
     void drawPlayer(Shader& s, const RenderPlayer& p, float time);
     void drawShadows(const SceneView& v);
     void drawViewModel(const SceneView& v);
+    void drawThrowingArm(Shader& s, const SceneView& v, const Camera& c, const Vec3& light);
     Vec3 styles_{1, 1, 1};
     VertexBuffer shadowVb_;
     float builtSubdivision_ = 0;

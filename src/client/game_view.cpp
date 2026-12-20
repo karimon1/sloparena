@@ -61,6 +61,8 @@ void GameView::reset() {
     lights_.clear();
     for (auto& [id, h] : rocketLoops_) a_->stopLoop(h);
     rocketLoops_.clear();
+    grenadeFx_.clear();
+    scorches_.clear();
     damageFx_ = flashFx_ = glitchFx_ = shake_ = deathFx_ = hitMarker_ = 0;
     aimPitch_ = recoilVelocity_ = kick_ = muzzleFlash_ = 0;
     lastHealth_ = 100;
@@ -81,6 +83,7 @@ void GameView::stopAmbience() {
 }
 
 void GameView::onMapLoaded(const MapData& map) {
+    scorches_.clear();
     stopAmbience();
     // ballast hum at every unstable fixture, a facility drone everywhere, static on standby
     int n = 0;
@@ -133,6 +136,8 @@ void GameView::handleLocal(const LocalEvent& e, ClientSession& s) {
             r_->particles.padLaunch(pm.origin);
             break;
         case LocalEvent::Step: break;
+        case LocalEvent::ThrowStart: a_->play2D(SND_GRENADE_PIN, 0.6f); break;
+        case LocalEvent::Throw: a_->play2D(SND_GRENADE_THROW, 0.7f); break;
         case LocalEvent::Fire: {
             const WeaponFeel& wf = feel(e.weapon);
             uint32_t seed = (uint32_t)(pm.origin.x * 17 + pm.origin.z * 31) ^ (uint32_t)(e.weapon * 7919 + kick_ * 10000.0f);
@@ -209,7 +214,34 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
             if (e.a != me) a_->play(SND_FIRE_MORTAR, e.p0, 0.9f);
             lights_.push_back({{e.p0, 140.0f, {1.0f, 0.6f, 0.2f}}, 0.1f, 0.1f});
             break;
+        case EventType::GrenadeThrow:
+            if (e.a != me) a_->play(SND_GRENADE_THROW, e.p0, 0.8f);
+            break;
+        case EventType::GrenadeBounce:
+            a_->play(SND_GRENADE_BOUNCE, e.p0, 0.25f + std::min(0.65f, e.c / 900.0f), 0.92f + hash01((uint32_t)(e.p0.x * 11 + e.p0.z * 5)) * 0.16f);
+            break;
         case EventType::Explosion: {
+            if (e.b == 1) {
+                Vec3 normal{0, 1, 0};
+                bool ground = false;
+                if (auto map = s.map()) {  // dust and debris follow the surface it lies on
+                    TraceResult tr = map->collision.traceRay(e.p0, e.p0 - Vec3{0, 40, 0}, MASK_SHOT);
+                    if ((ground = tr.hit())) normal = tr.normal;
+                }
+                r_->particles.grenadeExplosion(e.p0, normal);
+                if (ground) {
+                    scorches_.push_back({e.p0, 0});
+                    if (scorches_.size() > 8) scorches_.pop_front();
+                }
+                a_->play(SND_GRENADE_EXPLOSION, e.p0, 1.0f, 0.94f + hash01((uint32_t)(e.p0.x * 13 + e.p0.z)) * 0.12f);
+                lights_.push_back({{e.p0 + Vec3{0, 20, 0}, 560.0f, {2.4f, 1.9f, 1.2f}}, 0.1f, 0.1f});    // flash
+                lights_.push_back({{e.p0 + Vec3{0, 24, 0}, 380.0f, {1.7f, 0.75f, 0.22f}}, 0.55f, 0.55f});  // fire
+                float near = saturate(1.0f - length(e.p0 - eyePos_) / 800.0f);
+                shake_ = std::max(shake_, near * 1.7f);
+                flashFx_ = std::max(flashFx_, near * near * 0.45f);
+                glitchFx_ = std::max(glitchFx_, near * near * 0.6f);
+                break;
+            }
             r_->particles.explosion(e.p0);
             a_->play(SND_EXPLOSION, e.p0, 1.0f, 0.9f + hash01((uint32_t)(e.p0.x * 13 + e.p0.z)) * 0.2f);
             lights_.push_back({{e.p0, 380.0f, {1.6f, 0.9f, 0.4f}}, 0.45f, 0.45f});
@@ -251,6 +283,7 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
             switch (e.b) {
                 case IT_ARMOR: case IT_SHARD: snd = SND_PICKUP_ARMOR; col = {1.0f, 0.8f, 0.3f}; break;
                 case IT_LAUNCHER: case IT_SNIPER: case IT_STATIC_RIFLE: case IT_SHORTWAVE_CARBINE:
+                case IT_GRENADES:
                 case IT_AMMO_LAUNCHER: case IT_AMMO_SNIPER: case IT_AMMO_NOISE: case IT_AMMO_STATIC: case IT_AMMO_SHORTWAVE:
                     snd = SND_PICKUP_WEAPON;
                     col = {0.4f, 0.9f, 1.0f};
@@ -368,6 +401,7 @@ void GameView::update(float dt, float time, ClientSession& s, float yaw, float p
     bobPhase_ += dt * (6.0f + speed / 60.0f);
     // weapon switch dip
     int shown = s.lastSnapshot().weapon;
+    bool throwing = s.localThrowMs() > 0;
     if (wishWeapon != shown || shown != lastWeaponShown_) weaponLower_ = std::min(1.0f, weaponLower_ + dt * 8.0f);
     else weaponLower_ = std::max(0.0f, weaponLower_ - dt * 5.0f);
     if (weaponLower_ >= 0.99f || weaponLower_ <= 0.0f) {
@@ -380,7 +414,7 @@ void GameView::update(float dt, float time, ClientSession& s, float yaw, float p
     nameAge_ += dt;
     sinceShot_ += dt;
     // optic: exponential approach, so the raise takes the same time at any frame rate
-    bool aimed = ads && alive && weaponHasOptic(lastWeaponShown_) && shown == lastWeaponShown_ && wishWeapon == shown;
+    bool aimed = ads && alive && !throwing && weaponHasOptic(lastWeaponShown_) && shown == lastWeaponShown_ && wishWeapon == shown;
     float adsTarget = aimed ? 1.0f : 0.0f;
     float adsBefore = ads_;
     ads_ += (adsTarget - ads_) * (1.0f - std::exp(-dt * 16.0f));
@@ -438,6 +472,13 @@ void GameView::update(float dt, float time, ClientSession& s, float yaw, float p
 
     // rockets: trails + looping whine
     std::vector<ProjectileView> rockets = s.projectiles();
+    for (auto& [id, g] : grenadeFx_) g.age += dt;
+    std::erase_if(grenadeFx_, [](const auto& g) { return g.second.age > 4.0f; });
+    for (const ProjectileView& r : rockets)
+        if (r.grenade) grenadeFx_[r.id].spin += length(r.vel) * dt * 1.1f;  // tumbles in the air, rolls out on the ground
+    std::erase_if(rockets, [](const ProjectileView& r) { return r.grenade; });
+    for (Scorch& c : scorches_) c.age += dt;
+    while (!scorches_.empty() && scorches_.front().age > 14.0f) scorches_.pop_front();
     for (auto it = rocketLoops_.begin(); it != rocketLoops_.end();) {
         bool live = std::any_of(rockets.begin(), rockets.end(), [&](const ProjectileView& r) { return r.id == it->first; });
         if (!live) {
@@ -508,6 +549,7 @@ void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch
             const PlayerFx& f = pfx_[p.id];
             rp.hitFlash = f.hitFlash;
             rp.anim = f.anim;
+            rp.anim.throwMs = p.throwMs;
             rp.deadTime = f.deadSince < 0 ? 0 : time - f.deadSince;
         }
         v.players.push_back(rp);
@@ -522,7 +564,17 @@ void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch
     // projectiles
     v.rockets.clear();
     v.dyn.clear();
+    v.scorches.clear();
+    for (const Scorch& c : scorches_) v.scorches.push_back({c.pos, 46.0f * std::min(1.0f, c.age * 12.0f) * saturate((14.0f - c.age) / 3.0f)});
     for (const ProjectileView& r : s.projectiles()) {
+        if (r.grenade) {
+            auto fx = grenadeFx_.find(r.id);
+            float age = fx == grenadeFx_.end() ? 0.0f : fx->second.age;
+            v.rockets.push_back({r.pos, r.vel, true, fx == grenadeFx_.end() ? 0.0f : fx->second.spin});
+            // a red lamp that blinks faster as the fuse runs down
+            if (std::fmod(age * (2.5f + age * 2.5f), 1.0f) < 0.45f) v.dyn.push_back({r.pos + Vec3{0, 5, 0}, 70.0f, {1.3f, 0.12f, 0.06f}});
+            continue;
+        }
         v.rockets.push_back({r.pos, r.vel});
         v.dyn.push_back({r.pos, 200.0f, {1.0f, 0.55f, 0.2f}});
     }
@@ -543,7 +595,8 @@ void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch
     v.vm.weapon = lastWeaponShown_;
     v.vm.offset = {bob * 1.2f, -std::fabs(bob) * 0.8f, 0};  // faded out by the renderer while aiming
     v.vm.kick = kick_;
-    v.vm.lower = weaponLower_;
+    v.vm.throwMs = s.localThrowMs();
+    v.vm.lower = std::max(weaponLower_, 0.85f * throwPose(v.vm.throwMs).active());
     v.vm.flash = muzzleFlash_;
     v.vm.flashPhase = muzzlePhase_;
     v.vm.ads = ads_;
@@ -557,6 +610,7 @@ void GameView::fillHud(HudData& h, ClientSession& s, bool singlePlayer) {
     h.armor = sn.armor;
     h.weapon = sn.weapon;
     h.ammo = sn.ammo[sn.weapon];
+    h.grenades = sn.grenades;
     h.weaponNameAge = nameAge_;
     h.redDot = lastWeaponShown_ == WP_NOISE ? ads_ : 0.0f;
     h.scope = lastWeaponShown_ == WP_SNIPER ? ads_ : 0.0f;

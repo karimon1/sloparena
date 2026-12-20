@@ -67,6 +67,15 @@ private:
     std::array<PlayerFx, kMaxPlayers> pfx_{};
     std::vector<TempLight> lights_;
     std::map<uint16_t, int> rocketLoops_;
+    struct GrenadeFx {
+        float age = 0, spin = 0;
+    };
+    std::map<uint16_t, GrenadeFx> grenadeFx_;
+    struct Scorch {
+        Vec3 pos;
+        float age = 0;
+    };
+    std::deque<Scorch> scorches_;
     std::vector<int> ambienceLoops_;
     int staticLoop_ = -1;
 

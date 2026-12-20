@@ -18,6 +18,10 @@ Vec3 closestPointOnBox(const Vec3& p, const Vec3& bmin, const Vec3& bmax) {
 }
 }  // namespace
 
+Vec3 grenadeVelocity(float yaw, float pitch, const Vec3& throwerVelocity) {
+    return anglesToForward(yaw, pitch) * kGrenadeSpeed + Vec3{0, kGrenadeLift, 0} + throwerVelocity * 0.4f;
+}
+
 GameWorld::GameWorld(std::shared_ptr<MapData> map, uint64_t seed) : map_(std::move(map)), rng_(seed) {
     for (const MapItem& it : map_->items) items_.push_back({it.type, it.pos, true, 0});
 }
@@ -107,6 +111,8 @@ void GameWorld::spawnPlayer(int id) {
     p.weaponReadyMs = 300;
     p.autoSpread = 0;
     p.aimMs = 0;
+    p.grenades = kGrenadeStart;
+    p.throwMs = 0;
     p.respawnMs = 0;
     p.spawnProtectMs = kSpawnProtectMs;
     p.lastAttacker = -1;
@@ -185,9 +191,12 @@ void GameWorld::runPlayerCmd(int id, const UserCmd& cmdIn) {
     }
     p.weaponReadyMs = std::max(-kTickMs, p.weaponReadyMs - kTickMs);
     p.autoSpread = std::max(0.0f, p.autoSpread - 0.00015f);
-    p.aimMs = (cmd.buttons & BTN_AIM) && weaponHasOptic(p.weapon) ? std::min(kAimTimeMs, p.aimMs + kTickMs) : 0.0f;
+    if (matchState_ == MatchState::Intermission) p.throwMs = 0;
+    if (stepThrow(p.throwMs, cmd.buttons & BTN_GRENADE, p.grenades > 0 && matchState_ != MatchState::Intermission, kTickMs))
+        throwGrenade(id);
+    p.aimMs = (cmd.buttons & BTN_AIM) && p.throwMs <= 0 && weaponHasOptic(p.weapon) ? std::min(kAimTimeMs, p.aimMs + kTickMs) : 0.0f;
     p.firedThisTick = false;
-    if ((cmd.buttons & BTN_ATTACK) && p.weaponReadyMs <= 0 && matchState_ != MatchState::Intermission) {
+    if ((cmd.buttons & BTN_ATTACK) && p.weaponReadyMs <= 0 && p.throwMs <= 0 && matchState_ != MatchState::Intermission) {
         if (p.ammo[p.weapon] > 0) {
             fireWeapon(id, cmd);
         } else {
@@ -230,6 +239,61 @@ void GameWorld::fireWeapon(int id, const UserCmd& cmd) {
         }
         fireHitscan(id, p.weapon, eye, dir, cmd.viewTimeMs, spread);
     }
+}
+
+void GameWorld::throwGrenade(int id) {
+    Player& p = players_[id];
+    p.grenades--;
+    p.spawnProtectMs = std::min(p.spawnProtectMs, 0);  // attacking ends spawn protection
+    const Vec3 half{kGrenadeRadius, kGrenadeRadius, kGrenadeRadius};
+    Vec3 hand = p.eye() + anglesToForward(p.yaw, p.pitch) * 16.0f + yawToRight(p.yaw) * 7.0f + Vec3{0, 5, 0};
+    Projectile pr;
+    pr.id = nextProjectileId_++;
+    if (nextProjectileId_ == 0) nextProjectileId_ = 1;
+    pr.owner = (uint8_t)id;
+    pr.pos = map_->collision.trace(p.eye(), hand, half * -1.0f, half, MASK_SHOT).endpos;  // never through a wall
+    pr.vel = grenadeVelocity(p.yaw, p.pitch, p.pm.velocity);
+    pr.lifeMs = kGrenadeFuseMs;
+    pr.grenade = true;
+    projectiles_.push_back(pr);
+    emit({EventType::GrenadeThrow, (uint8_t)id, 0, 0, pr.pos, {}});
+}
+
+bool GameWorld::moveGrenade(Projectile& pr, int dtMs) {
+    pr.lifeMs -= dtMs;
+    if (pr.lifeMs <= 0) {
+        int owner = pr.owner == 255 ? -1 : pr.owner;
+        emit({EventType::Explosion, pr.owner, 1, 0, pr.pos, {}});
+        // measured from just above the floor, so a small step does not shield anyone
+        radiusDamage(pr.pos + Vec3{0, 4, 0}, owner, -1, kGrenadeSplashDamage, kGrenadeSplashRadius, kKillGrenade);
+        return false;
+    }
+    if (pr.resting) return true;
+    const Vec3 half{kGrenadeRadius, kGrenadeRadius, kGrenadeRadius};
+    pr.vel.y -= kGrenadeGravity * kTickDt;
+    Vec3 delta = pr.vel * kTickDt;
+    TraceResult tr = map_->collision.trace(pr.pos, pr.pos + delta, half * -1.0f, half, MASK_SHOT);
+    // bodies stop it: it drops at their feet instead of passing through
+    for (int j = 0; j < kMaxPlayers; ++j) {
+        const Player& o = players_[j];
+        if (!o.active || !o.alive || j == pr.owner) continue;
+        float t = segmentBox(pr.pos, delta, o.pm.origin + kPlayerMins - half, o.pm.origin + playerMaxs(o.pm) + half);
+        if (t <= 0 || t >= tr.fraction) continue;
+        pr.pos += delta * t;
+        pr.vel = {pr.vel.x * -0.2f, pr.vel.y * 0.3f, pr.vel.z * -0.2f};
+        emit({EventType::GrenadeBounce, pr.owner, 0, 100, pr.pos, {}});
+        return true;
+    }
+    pr.pos = tr.hit() ? tr.endpos : pr.pos + delta;
+    if (!tr.hit()) return true;
+    if (tr.allSolid) { pr.resting = true; pr.vel = {}; return true; }
+    float into = -dot(pr.vel, tr.normal);
+    Vec3 along = pr.vel + tr.normal * into;
+    bool bounce = into > 60.0f;
+    pr.vel = along * (bounce ? 0.72f : 0.955f) + tr.normal * (bounce ? into * 0.42f : 0.0f);  // else it rolls
+    if (bounce) emit({EventType::GrenadeBounce, pr.owner, 0, (int16_t)std::min(into, 2000.0f), pr.pos, {}});
+    else if (tr.normal.y > 0.7f && length(along) < 25.0f) { pr.resting = true; pr.vel = {}; }
+    return true;
 }
 
 bool GameWorld::rewoundPosition(const Player& p, uint32_t t, Vec3& out, bool& crouched) const {
@@ -320,6 +384,7 @@ void GameWorld::killPlayer(int id, int attacker, int weapon, bool head) {
     v.alive = false;
     v.health = std::min(v.health, 0);
     v.pm.flags |= PMF_DEAD;
+    v.throwMs = 0;
     v.respawnMs = 0;
     v.deaths++;
     if (attacker >= 0 && attacker != id && attacker < kMaxPlayers && players_[attacker].active) {
@@ -337,7 +402,7 @@ void GameWorld::killPlayer(int id, int attacker, int weapon, bool head) {
     }
 }
 
-void GameWorld::radiusDamage(const Vec3& pos, int attacker, int ignore, int maxDamage, float radius) {
+void GameWorld::radiusDamage(const Vec3& pos, int attacker, int ignore, int maxDamage, float radius, int weapon) {
     for (int j = 0; j < kMaxPlayers; ++j) {
         Player& o = players_[j];
         if (!o.active || !o.alive || j == ignore) continue;
@@ -350,7 +415,7 @@ void GameWorld::radiusDamage(const Vec3& pos, int attacker, int ignore, int maxD
         int dmg = (int)(maxDamage * (1.0f - dist / radius));
         if (dmg <= 0) continue;
         Vec3 dir = normalize(center - pos + Vec3{0, 24, 0});
-        damage(j, attacker, dmg, dir, kRocketKnockback, WP_LAUNCHER);
+        damage(j, attacker, dmg, dir, kRocketKnockback, weapon);
     }
 }
 
@@ -393,6 +458,9 @@ void GameWorld::touchItems(int id) {
                 }
                 break;
             }
+            case IT_GRENADES:
+                if (p.grenades < kGrenadeMax) { p.grenades = std::min(kGrenadeMax, p.grenades + kGrenadePickup); taken = true; }
+                break;
         }
         if (taken) {
             it.available = false;
@@ -499,6 +567,11 @@ void GameWorld::tick() {
     float dt = kTickDt;
     for (size_t i = 0; i < projectiles_.size();) {
         Projectile& pr = projectiles_[i];
+        if (pr.grenade) {
+            if (moveGrenade(pr, dtMs)) ++i;
+            else projectiles_.erase(projectiles_.begin() + (long)i);
+            continue;
+        }
         pr.lifeMs -= dtMs;
         Vec3 next = pr.pos + pr.vel * dt;
         TraceResult tr = map_->collision.traceRay(pr.pos, next, MASK_SHOT);
@@ -517,7 +590,7 @@ void GameWorld::tick() {
             if (tr.hit() && hitPlayer < 0) at = at + tr.normal * 2.0f;
             int owner = pr.owner == 255 ? -1 : pr.owner;
             if (hitPlayer >= 0) damage(hitPlayer, owner, weaponDef(WP_LAUNCHER).damage, normalize(pr.vel), 4.0f, WP_LAUNCHER);
-            radiusDamage(at, owner, hitPlayer, kRocketSplashDamage, kRocketSplashRadius);
+            radiusDamage(at, owner, hitPlayer, kRocketSplashDamage, kRocketSplashRadius, WP_LAUNCHER);
             emit({EventType::Explosion, (uint8_t)(owner < 0 ? 255 : owner), 0, 0, at, {}});
             projectiles_.erase(projectiles_.begin() + (long)i);
             continue;

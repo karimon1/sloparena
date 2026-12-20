@@ -293,6 +293,8 @@ items = [
     ("shard", 300, 0, 1184), ("ammo_noise", 1400, 0, 1184),
     ("static_rifle", -2100, 0, 180), ("shortwave_carbine", 1780, 96, 0),
     ("ammo_static", -1650, 0, 0), ("ammo_shortwave", 900, 0, 1000),
+    ("grenades", -2250, 0, 80), ("grenades", -1420, 0, -320), ("grenades", -200, 0, -620),
+    ("grenades", 600, 0, -720), ("grenades", 1300, 0, 80), ("grenades", 100, 0, 1120),
 ]
 assert len(items) <= 64
 for (t, x, y, z) in items:

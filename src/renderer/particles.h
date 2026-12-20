@@ -22,6 +22,7 @@ struct Particle {
     float gravity = 0, drag = 0;
     bool additive = true;
     PShape shape = PShape::Soft;
+    float delay = 0;  // seconds before it appears and starts to move
 };
 
 struct Tracer {
@@ -46,6 +47,8 @@ public:
     void bulletImpact(const Vec3& pos, const Vec3& normal, int n);  // sparks, dust and chips on a surface
     void impact(const Vec3& pos, const Vec3& normal, const Vec3& color, int n);
     void explosion(const Vec3& pos);
+    // Fragmentation grenade: flash, fireball, debris, dust along the surface, then lingering smoke.
+    void grenadeExplosion(const Vec3& pos, const Vec3& normal);
     void muzzle(const Vec3& pos, const Vec3& dir, const Vec3& color);
     void rocketTrail(const Vec3& pos);
     void deathGlitch(const Vec3& pos, const Vec3& color);

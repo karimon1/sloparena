@@ -20,7 +20,7 @@ namespace da {
 enum class EventType : uint8_t {
     Shot = 0,        // hitscan: a=shooter, b=ShotHit, c=weapon, p0=start, p1=end (+EVF_HEADSHOT)
     RocketFire,      // a=shooter, p0=pos
-    Explosion,       // p0=pos
+    Explosion,       // a=owner, b=1 for a hand grenade, p0=pos
     Kill,            // a=killer(255=world), b=victim, c=weapon (+EVF_HEADSHOT)
     Pickup,          // a=player, b=item type, p0=pos
     Hit,             // a=attacker, b=victim, c=damage (+EVF_HEADSHOT)
@@ -31,6 +31,8 @@ enum class EventType : uint8_t {
     MatchStart,
     MatchEnd,        // a=winner
     Countdown,       // a=seconds
+    GrenadeThrow,    // a=player, p0=pos
+    GrenadeBounce,   // a=owner, c=impact speed, p0=pos
 };
 
 enum ShotHit : uint8_t { SHOT_MISS = 0, SHOT_PLAYER = 1, SHOT_WORLD = 2 };
@@ -67,6 +69,8 @@ struct Player {
     float weaponReadyMs = 0;    // ms until weapon may fire again
     float autoSpread = 0;
     float aimMs = 0;            // how far the optic is raised (0..kAimTimeMs)
+    int grenades = 0;
+    float throwMs = 0;          // grenade throw in progress, see stepThrow()
     int respawnMs = 0;          // time since death
     int spawnProtectMs = 0;
     int hurtAccumMs = 0;
@@ -90,7 +94,11 @@ struct Projectile {
     uint8_t owner = 0;
     Vec3 pos, vel;
     int lifeMs = 0;
+    bool grenade = false;
+    bool resting = false;  // grenade that stopped rolling
 };
+
+Vec3 grenadeVelocity(float yaw, float pitch, const Vec3& throwerVelocity);
 
 struct ItemState {
     int type;
@@ -159,9 +167,11 @@ private:
     void spawnPlayer(int id);
     int pickSpawn(int id);
     void fireWeapon(int id, const UserCmd& cmd);
+    void throwGrenade(int id);
+    bool moveGrenade(Projectile& pr, int dtMs);  // false once it has exploded
     void fireHitscan(int id, int weapon, const Vec3& start, const Vec3& dir, uint32_t viewTimeMs, float spread);
     void damage(int victim, int attacker, int amount, const Vec3& dir, float knockScale, int weapon, bool head = false);
-    void radiusDamage(const Vec3& pos, int attacker, int ignore, int maxDamage, float radius);
+    void radiusDamage(const Vec3& pos, int attacker, int ignore, int maxDamage, float radius, int weapon);
     void touchItems(int id);
     void recordHistory();
     bool rewoundPosition(const Player& p, uint32_t timeMs, Vec3& outOrigin, bool& crouched) const;

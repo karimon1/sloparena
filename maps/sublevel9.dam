@@ -205,6 +205,9 @@ item static_rifle -900 0 160
 item shortwave_carbine -800 0 0
 item ammo_static 448 0 -448
 item ammo_shortwave -448 0 448
+item grenades -400 0 64
+item grenades -60 192 840
+item grenades 448 0 -380
 
 # ============================================================ PROPS (visual)
 prop desk -816 0 -192 90 1

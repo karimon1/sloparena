@@ -108,7 +108,8 @@ working directory. The run scripts set `DEADAIR_DATA` to the checkout.
 ./run_game.sh --screenshot_at=8 --screenshot=/tmp/a.png --quit_after=9   # automated capture
 ./run_game.sh --autostart=sp --debug_weapon=2 --debug_ads=1   # hold weapon 0-4 (-1: carry all), optic up (local loop only)
 ./run_game.sh --autostart=sp --debug_lineup=110      # character poses 110 units ahead
-#   also --debug_fire=1, --debug_aim=YAW,PITCH, --debug_muzzle_at=SECONDS
+#   also --debug_fire=1, --debug_aim=YAW,PITCH, --debug_muzzle_at=SECONDS, --debug_grenade_at=SECONDS,
+#   --debug_pos=X,Y,Z (with debug_weapon), --debug_throw=YAW (line-up shows a grenade throw)
 SDL_VIDEODRIVER=offscreen ALSOFT_DRIVERS=null ./run_game.sh --fps_max=60 ...   # capture without a window or sound
 ./run_game.sh --log_debug=1 --log=/tmp/client.log
 ./run_server.sh --log_debug=1 --console=1

@@ -1,5 +1,7 @@
 // Hit zones, damage, accuracy, weapon selection and the character rig.
 #include "assets/player_rig.h"
+#include "bots/bot.h"
+#include "bots/navgraph.h"
 #include "client/weapon_input.h"
 #include "gameplay/game_world.h"
 #include "gameplay/hitbox.h"
@@ -304,4 +306,147 @@ TEST(rig_bends_knees_idles_and_stays_inside_the_hitboxes) {
                 AABB head = playerHitboxes({}, crouched).head;
                 CHECK(head.contains(c));
             }
+}
+
+// ---------------------------------------------------------------- grenades
+TEST(grenade_waits_in_the_hand_then_flies_bounces_and_explodes) {
+    Range r(3000);
+    UserCmd c = r.cmd(WP_NOISE, {3000, 48, 0}, BTN_GRENADE | BTN_ATTACK);
+    r.step(c, 120);  // held for two seconds
+    CHECK(r.w->projectiles().empty());
+    CHECK_NEAR(r.shooter().throwMs, kThrowRaiseMs, 0.01);
+    CHECK(r.shooter().ammo[WP_NOISE] == weaponDef(WP_NOISE).maxAmmo);  // the hand is busy: no shooting
+    CHECK(r.shooter().grenades == kGrenadeStart);
+    r.w->takeEvents();
+    c.buttons = 0;
+    int released = -1, exploded = -1, bounces = 0;
+    float top = 0;
+    Vec3 blast;
+    for (int i = 0; i < 200; ++i) {
+        r.step(c);
+        for (const Projectile& p : r.w->projectiles()) {
+            top = std::max(top, p.pos.y);
+            CHECK(p.pos.y > 0);  // never through the floor
+        }
+        for (const GameEvent& e : r.w->takeEvents()) {
+            if (e.type == EventType::GrenadeThrow) released = i;
+            if (e.type == EventType::GrenadeBounce) ++bounces;
+            if (e.type == EventType::Explosion) { exploded = i; blast = e.p0; CHECK(e.b == 1 && e.a == r.a); }
+        }
+    }
+    CHECK(released >= 3 && released <= 7);
+    CHECK_NEAR((exploded - released) * 1000.0f / kTickRate, kGrenadeFuseMs, 40);
+    CHECK(bounces >= 2 && bounces < 12);
+    CHECK(top > 55);
+    CHECK(blast.x > 500 && blast.x < 1400 && blast.y < 20);
+    CHECK(r.shooter().grenades == kGrenadeStart - 1);
+    CHECK(r.shooter().throwMs == 0);
+    CHECK(r.w->projectiles().empty());
+    fprintf(stderr, "    flew %.0f units, %d bounces\n", blast.x, bounces);
+}
+
+TEST(grenade_count_is_limited) {
+    Range r(3000);
+    UserCmd c = r.cmd(WP_NOISE, {3000, 48, 0}, 0);
+    int thrown = 0;
+    for (int i = 0; i < 400; ++i) {
+        c.buttons = i % 50 < 5 ? BTN_GRENADE : 0;
+        r.step(c);
+        for (const GameEvent& e : r.w->takeEvents()) thrown += e.type == EventType::GrenadeThrow;
+    }
+    CHECK(thrown == kGrenadeStart);
+    CHECK(r.shooter().grenades == 0 && r.shooter().throwMs == 0);
+}
+
+TEST(grenade_damage_falls_off_and_walls_stop_it) {
+    auto blast = [](const char* extra, Vec3 victim, bool& killedBy) {
+        std::string err;
+        auto map = parseMap(std::string("box -4096 -32 -4096 4096 0 4096 concrete\nspawn 0 1 0 0\nspawn 500 1 0 180\n") + extra, err);
+        GameWorld w(map, 5);
+        int a = w.addPlayer("A", false), b = w.addPlayer("B", false);
+        while (w.matchState() != MatchState::Live) w.tick();
+        Player &pa = w.players()[a], &pb = w.players()[b];
+        pa.pm = pb.pm = PlayerMove{};
+        pa.pm.origin = {-1500, 0, 0};
+        pa.spawnProtectMs = pb.spawnProtectMs = 0;
+        UserCmd c;
+        c.pitch = -80;  // straight down: it stays close to the thrower's feet
+        Vec3 at;
+        killedBy = false;
+        for (int i = 0; i < 200; ++i) {
+            c.buttons = i == 0 ? BTN_GRENADE : 0;
+            w.runPlayerCmd(a, c);
+            if (!w.projectiles().empty()) {
+                at = w.projectiles()[0].pos;
+                pa.pm.origin = {-3000, 0, 0};
+                pb.pm.origin = {at.x + victim.x, 0, at.z + victim.z};  // kept at a fixed distance from it
+            }
+            w.tick();
+            for (const GameEvent& e : w.takeEvents()) killedBy |= e.type == EventType::Kill && e.c == kKillGrenade && e.a == a && e.b == b;
+        }
+        return 100 - pb.health;
+    };
+    bool killed = false;
+    blast("", {20, 0, 0}, killed);
+    CHECK(killed);
+    int mid = blast("", {120, 0, 0}, killed), far = blast("", {190, 0, 0}, killed);
+    CHECK(mid > 45 && mid < 95);
+    CHECK(far > 5 && far < mid);
+    CHECK(blast("", {260, 0, 0}, killed) == 0);
+    CHECK(blast("box -1440 0 -400 -1424 200 400 concrete\n", {120, 0, 0}, killed) == 0);
+}
+
+TEST(bots_throw_grenades_at_enemies) {
+    std::string err;
+    auto map = loadMap("sublevel9", err);
+    CHECK(map != nullptr);
+    if (!map) return;
+    NavGraph nav;
+    GameWorld w(map, 77);
+    nav.build(*map, w.moveParams());
+    std::vector<Bot> bots;
+    for (int i = 0; i < 6; ++i) bots.emplace_back(w.addPlayer("BOT", true, 4), 4, 100 + i);
+    MatchRules rules;
+    rules.fragLimit = 0;
+    w.setRules(rules);
+    int thrown = 0, kills = 0, own = 0;
+    for (int i = 0; i < 60 * 120; ++i) {
+        for (Bot& b : bots) w.runPlayerCmd(b.playerId(), b.think(w, nav));
+        w.tick();
+        for (const GameEvent& e : w.takeEvents()) {
+            thrown += e.type == EventType::GrenadeThrow;
+            if (e.type == EventType::Kill && e.c == kKillGrenade) ++(e.a == e.b ? own : kills);
+        }
+    }
+    fprintf(stderr, "    2 minutes, 6 bots: %d grenades, %d kills, %d own goals\n", thrown, kills, own);
+    CHECK(thrown >= 8);
+    CHECK(own <= thrown / 6);
+}
+
+TEST(rig_raises_the_arm_and_throws) {
+    auto hand = [](float ms, float pitch = 0, bool crouched = false) {
+        RigAnim a;
+        for (int i = 0; i < 60; ++i) a.update(1 / 60.0f, {}, 0, true, crouched);
+        a.throwMs = ms;
+        RigPose p = poseRig(a, pitch, 0, 0.3f);
+        return std::make_pair(p.foreArm[1].transformPoint({0, -rig::kForeArm, 0}), p.holdsGrenade);
+    };
+    const float headTop = 58;
+    auto idle = hand(0), up = hand(kThrowRaiseMs), rel = hand(kThrowReleaseMs - 1), after = hand(kThrowReleaseMs + 70);
+    CHECK(!idle.second && up.second && rel.second && !after.second);
+    CHECK(up.first.y > headTop - 2);                  // raised to the top of the head...
+    CHECK(up.first.x < -2);                           // ...and drawn back behind it
+    CHECK(rel.first.x > up.first.x + 15);             // swung forward at the release, still high
+    CHECK(rel.first.y > 50);
+    CHECK(after.first.y < rel.first.y - 12);          // follows through downward
+    CHECK(length(hand(kThrowTotalMs - 0.01f).first - idle.first) < 0.2f);
+    for (float ms = 1; ms < kThrowTotalMs; ms += 2)   // no jumps anywhere on the way
+        CHECK(length(hand(ms + 2).first - hand(ms).first) < 2.6f);
+    for (int c = 0; c < 2; ++c)
+        for (float ms = 0; ms < kThrowTotalMs; ms += 20) {
+            RigAnim a;
+            for (int i = 0; i < 60; ++i) a.update(1 / 60.0f, {}, 0, true, c);
+            a.throwMs = ms;
+            CHECK(playerHitboxes({}, c).head.contains(poseRig(a, 0, 1, 0.3f).head.transformPoint({0, 52.5f, 0})));
+        }
 }

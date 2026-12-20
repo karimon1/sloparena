@@ -39,6 +39,7 @@ enum ModelId {
     MDL_ITEM_SHARD,
     MDL_ITEM_AMMO,
     MDL_ROCKET,
+    MDL_GRENADE,
     MDL_COUNT
 };
 

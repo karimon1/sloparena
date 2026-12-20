@@ -29,6 +29,7 @@ struct HudData {
     // vitals
     int health = 100, armor = 0;
     int weapon = 0;
+    int grenades = 0;
     int ammo = 0;              // held weapon
     float weaponNameAge = 99;  // seconds since it was drawn
     bool alive = true;

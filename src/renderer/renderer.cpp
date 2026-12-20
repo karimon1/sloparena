@@ -141,6 +141,7 @@ void Renderer::drawPlayer(Shader& s, const RenderPlayer& p, float time) {
         part(MDL_FOREARM, pose.foreArm[i], white);
     }
     if (p.alive) drawModel(s, models.get(ModelLibrary::weaponModel(p.weapon)), base * pose.weapon, light, white, 0, 0, seed);
+    if (p.alive && pose.holdsGrenade) drawModel(s, models.get(MDL_GRENADE), base * pose.grenade, light, white, 0, 0, seed);
 }
 
 void Renderer::drawShadows(const SceneView& v) {
@@ -160,6 +161,9 @@ void Renderer::drawShadows(const SceneView& v) {
     };
     for (const RenderPlayer& p : v.players)
         if (p.alive) blob(p.origin, 20.0f);
+    for (const RenderProjectile& r : v.rockets)
+        if (r.grenade) blob(r.pos, 4.0f);
+    for (const RenderScorch& c : v.scorches) blob(c.pos, c.radius);
     for (const RenderItem& it : v.items) blob(it.pos + Vec3{0, 10, 0}, 12.0f);
     if (verts.empty()) return;
     s->use();
@@ -177,6 +181,22 @@ void Renderer::drawShadows(const SceneView& v) {
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
     glEnable(GL_CULL_FACE);
+}
+
+// First-person right arm throwing a grenade; the weapon is lowered in the left hand meanwhile.
+void Renderer::drawThrowingArm(Shader& s, const SceneView& v, const Camera& c, const Vec3& light) {
+    const ThrowPose t = throwPose(v.vm.throwMs);
+    // hand and elbow in view space (forward, up, right)
+    const Vec3 rest{13, -19, 9}, cocked{17, 1.5f, 9.5f}, front{25, 2.0f, 3.0f}, down{19, -20, -3};
+    Vec3 hand = lerp(rest, cocked, t.raise);
+    if (t.swing > 0) hand = t.swing < 0.6f ? lerp(cocked, front, t.swing / 0.6f) : lerp(front, down, (t.swing - 0.6f) / 0.4f);
+    Vec3 elbow = hand + lerp(Vec3{-3.0f, -10.0f, 2.5f}, Vec3{-9.5f, -4.5f, 2.5f}, t.swing);
+    Vec3 fwd = c.forward(), right = normalize(cross(fwd, Vec3{0, 1, 0})), up = cross(right, fwd);
+    auto world = [&](const Vec3& p) { return c.pos + fwd * p.x + up * p.y + right * p.z; };
+    Mat4 arm = limbTransform(world(elbow), world(hand), fwd * -1.0f + right * -0.4f);
+    drawModel(s, models.get(MDL_FOREARM), arm, light, {1, 1, 1}, 0, 0, 0);
+    if (v.vm.throwMs < kThrowReleaseMs)
+        drawModel(s, models.get(MDL_GRENADE), arm * Mat4::translate({0.8f, -12.6f, 0}) * Mat4::rotateX(180), light, {1, 1, 1}, 0, 0, 0);
 }
 
 void Renderer::drawViewModel(const SceneView& v) {
@@ -208,6 +228,7 @@ void Renderer::drawViewModel(const SceneView& v) {
     Mat4 m = Mat4::translate(pos) * Mat4::rotateY(c.yaw) * Mat4::rotateZ(c.pitch + v.vm.kick * 6.0f * hip) *
              Mat4::rotateY(-4.0f * hip) * Mat4::scale({scale, scale, scale});
     Vec3 light = world.lightAt(c.pos, styles_) + Vec3{1, 0.9f, 0.6f} * v.vm.flash;
+    if (v.vm.throwMs > 0) drawThrowingArm(*s, v, c, light);
     drawModel(*s, models.get(ModelLibrary::weaponModel(v.vm.weapon)), m, light, {1, 1, 1}, 0, 0, 0);
     if (v.vm.weapon == WP_NOISE) {
         // Nearly clear glass: the target must stay readable through it. The aiming point itself is
@@ -294,7 +315,7 @@ void Renderer::renderScene(const SceneView& v) {
         for (const RenderItem& it : v.items) {
             if (!fr.sphereVisible(it.pos, 32.0f)) continue;
             float bob = std::sin(v.time * 2.2f + it.phase) * 3.0f + 10.0f;
-            float scale = (it.type == IT_LAUNCHER || it.type == IT_SNIPER || it.type == IT_STATIC_RIFLE || it.type == IT_SHORTWAVE_CARBINE) ? 1.5f : (it.type == IT_MEGA ? 1.2f : 1.0f);
+            float scale = (it.type == IT_LAUNCHER || it.type == IT_SNIPER || it.type == IT_STATIC_RIFLE || it.type == IT_SHORTWAVE_CARBINE) ? 1.5f : (it.type == IT_MEGA ? 1.2f : (it.type == IT_GRENADES ? 3.2f : 1.0f));
             Mat4 m = Mat4::translate(it.pos + Vec3{0, bob, 0}) * Mat4::rotateY(v.time * 70.0f + it.phase * 50.0f) *
                      Mat4::scale({scale, scale, scale});
             Vec3 tint = white;
@@ -307,6 +328,11 @@ void Renderer::renderScene(const SceneView& v) {
                       tint, 0, 0, it.phase);
         }
         for (const RenderProjectile& r : v.rockets) {
+            if (r.grenade) {
+                Mat4 g = Mat4::translate(r.pos) * Mat4::rotateY(r.spin * 0.37f) * Mat4::rotateZ(r.spin) * Mat4::scale({1.3f, 1.3f, 1.3f});
+                drawModel(*ms, models.get(MDL_GRENADE), g, world.lightAt(r.pos + Vec3{0, 8, 0}, styles_) + Vec3{0.12f, 0.12f, 0.1f}, white, 0, 0, 0);
+                continue;
+            }
             float yaw = std::atan2(r.vel.z, r.vel.x) * kRad2Deg;
             float pitch = std::atan2(r.vel.y, std::sqrt(r.vel.x * r.vel.x + r.vel.z * r.vel.z)) * kRad2Deg;
             Mat4 m = Mat4::translate(r.pos) * Mat4::rotateY(yaw) * Mat4::rotateZ(pitch);

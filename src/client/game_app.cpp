@@ -19,13 +19,13 @@ namespace da {
 
 namespace {
 
-enum Bind { B_FORWARD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_ALTJUMP, B_CROUCH, B_W1, B_W2, B_W3, B_W4, B_W5, B_NEXTW, B_SCORES, B_CHAT, B_FIRE, B_ADS, B_COUNT };
+enum Bind { B_FORWARD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_ALTJUMP, B_CROUCH, B_W1, B_W2, B_W3, B_W4, B_W5, B_NEXTW, B_SCORES, B_CHAT, B_FIRE, B_ADS, B_GRENADE, B_COUNT };
 const char* kBindCvars[B_COUNT] = {"bind_forward", "bind_back",   "bind_left", "bind_right", "bind_jump",
                                    "bind_jump_mouse", "bind_crouch", "bind_weapon1", "bind_weapon2", "bind_weapon3", "bind_weapon4", "bind_weapon5", "bind_nextweapon",
-                                   "bind_scores", "bind_chat", "bind_fire", "bind_ads"};
-const char* kBindDefaults[B_COUNT] = {"W", "S", "A", "D", "Space", "Left Alt", "Left Ctrl", "1", "2", "3", "4", "5", "Q", "Tab", "T", "Mouse 1", "Mouse 2"};
+                                   "bind_scores", "bind_chat", "bind_fire", "bind_ads", "bind_grenade"};
+const char* kBindDefaults[B_COUNT] = {"W", "S", "A", "D", "Space", "Left Alt", "Left Ctrl", "1", "2", "3", "4", "5", "Q", "Tab", "T", "Mouse 1", "Mouse 2", "G"};
 const char* kBindLabels[B_COUNT] = {"FORWARD", "BACK", "STRAFE LEFT", "STRAFE RIGHT", "JUMP", "ALT JUMP", "CROUCH", "DROPOUT",
-                                    "BLACKOUT", "SIGNOFF", "HARDLINE", "CROSSTALK", "NEXT WEAPON", "ROSTER", "CHAT", "FIRE", "AIM / SCOPE"};
+                                    "BLACKOUT", "SIGNOFF", "HARDLINE", "CROSSTALK", "NEXT WEAPON", "ROSTER", "CHAT", "FIRE", "AIM / SCOPE", "GRENADE (HOLD / LET GO)"};
 
 int parseBinding(const std::string& name) {
     if (name == "Mouse 1") return -1;
@@ -159,6 +159,12 @@ void GameApp::loadConfig(int argc, char** argv) {
             if (b != B_ALTJUMP && cfg_.getString(kBindCvars[b]) == kBindDefaults[B_ALTJUMP]) cfg_.set("bind_jump_mouse", "");
         LOGI("Mouse 2 was bound to both jump and aim; alternate jump is now '%s'", cfg_.getString("bind_jump_mouse").c_str());
     }
+    // Settings saved before grenades existed may already use their default key for something else.
+    Config saved;
+    saved.loadFile(fsUserDir() + "/client.cfg");
+    if (!saved.has("bind_grenade"))
+        for (int b = 0; b < B_COUNT; ++b)
+            if (b != B_GRENADE && saved.getString(kBindCvars[b]) == kBindDefaults[B_GRENADE]) cfg_.set("bind_grenade", "");
     fileCfg_ = cfg_;
     argCfg_.applyArgs(argc, argv);
     cfg_.applyArgs(argc, argv);
@@ -169,7 +175,7 @@ void GameApp::saveConfig() {
     Config out;
     for (const auto& [k, v] : cfg_.all()) {
         // launch-only / automation arguments are never persisted
-        static const char* kTransient[] = {"autostart", "connect", "attract_spawn", "attract_cam", "screenshot", "screenshot_at", "quit_after", "debug_muzzle_at", "debug_ads", "debug_weapon", "debug_fire", "debug_aim", "debug_lineup", "log", "log_debug", "data", "config"};
+        static const char* kTransient[] = {"autostart", "connect", "attract_spawn", "attract_cam", "screenshot", "screenshot_at", "quit_after", "debug_muzzle_at", "debug_ads", "debug_weapon", "debug_fire", "debug_aim", "debug_lineup", "debug_throw", "debug_grenade_at", "debug_pos", "log", "log_debug", "data", "config"};
         if (std::find(std::begin(kTransient), std::end(kTransient), k) != std::end(kTransient)) continue;
         // a command-line override that was not changed in the menus applies to this run only
         if (argCfg_.has(k) && argCfg_.getString(k) == v) {
@@ -718,6 +724,10 @@ InputSample GameApp::gatherInput() {
     if (held(B_FIRE) || fireHeld()) in.buttons |= BTN_ATTACK;
     if (held(B_JUMP) || held(B_ALTJUMP) || (gamepad_ && SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_SOUTH))) in.buttons |= BTN_JUMP;
     if (adsHeld()) in.buttons |= BTN_AIM;
+    float throwAt = cfg_.getFloat("debug_grenade_at", -1);  // dev: tap the grenade button at this time
+    if (held(B_GRENADE) || (gamepad_ && SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_WEST)) ||
+        (throwAt >= 0 && time_ >= throwAt && time_ < throwAt + 0.05))
+        in.buttons |= BTN_GRENADE;
     wheelPulseLeft_ -= frameDt_;
     if (wheelPulseLeft_ <= 0) wheelPulse_ = 0;
     return in;
@@ -927,6 +937,11 @@ void GameApp::updateSession(double dt) {
             if (held >= 0) selectWeapon(std::min(held, WP_COUNT - 1));
             float ay, ap;
             if (std::sscanf(cfg_.getString("debug_aim").c_str(), "%f,%f", &ay, &ap) == 2) { yaw_ = ay; pitch_ = ap; }
+            Vec3 at;
+            if (std::sscanf(cfg_.getString("debug_pos").c_str(), "%f,%f,%f", &at.x, &at.y, &at.z) == 3) {
+                me.pm.origin = at;
+                me.pm.velocity = {};
+            }
         }
         // drop the wish if the weapon was lost (death)
         if (!(session_.lastSnapshot().weaponMask & (1 << wishWeapon_))) wishWeapon_ = session_.lastSnapshot().weapon;
@@ -1121,6 +1136,13 @@ void GameApp::renderGame(float t) {
             p.color = playerColor(i);
             p.velocity = i == 1 || i == 5 ? anglesToForward(p.yaw, 0) * 320.0f : (i == 2 ? yawToRight(p.yaw) * 300.0f : Vec3{});
             for (int k = 0; k < 60; ++k) p.anim.update(t / 60.0f, p.velocity, p.yaw, i != 4, i == 3);
+            if (cfg_.has("debug_throw")) {  // six moments of a grenade throw, seen from the side
+                const float moments[] = {120, 260, 310, 335, 380, 520};
+                p.velocity = {};
+                p.yaw = yaw_ + cfg_.getFloat("debug_throw", 90);
+                p.anim = {};
+                p.anim.throwMs = moments[i];
+            }
             v.players.push_back(p);
         }
     }

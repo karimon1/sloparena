@@ -1,5 +1,14 @@
 **SLOPARENA**: a fast multiplayer arena shooter set inside a late-90s broadcast that went wrong.
 
+### New in 1.4.0
+- **Not compatible with 1.3.0 or older.** The network protocol is now version 6; players and servers
+  must all update.
+- Hand grenades on G (X on an Xbox controller): tap to throw, or hold to keep the arm raised. You spawn
+  with two and can carry four. Both maps have grenade pickups, and bots throw them too.
+- Other players see the arm go up, the swing and the grenade leaving the hand.
+- Grenade explosions have a flash, a fireball, flying earth and fragments, dust along the ground,
+  drifting smoke and a scorch mark.
+
 ### New in 1.3.0
 - **Not compatible with 1.2.0 or older.** The network protocol is now version 5; players and servers
   must all update.

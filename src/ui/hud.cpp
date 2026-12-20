@@ -152,7 +152,7 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
         for (const KillFeedEntry& k : *d.killFeed) {
             float a = std::clamp(5.0f - k.age, 0.0f, 1.0f);
             std::string txt = k.killer.empty() ? (k.victim + "  ::  SIGNAL TERMINATED")
-                                               : (k.killer + "  >>[" + weaponDef(k.weapon).name + (k.headshot ? " / HEAD" : "") + "]>>  " + k.victim);
+                                               : (k.killer + "  >>[" + killName(k.weapon) + (k.headshot ? " / HEAD" : "") + "]>>  " + k.victim);
             float tw = ui.textWidth(txt, 13 * s);
             ui.rect(W - tw - 24 * s, y - 2 * s, tw + 12 * s, 18 * s, alpha(k.involvesMe ? Vec4{0.3f, 0.05f, 0.05f, 0.7f} : kPanel, a));
             ui.text(W - 18 * s, y, txt, 13 * s, alpha(k.headshot ? kHead : (k.involvesMe ? kAmber : kWhite), a), TXT_RIGHT);
@@ -225,6 +225,15 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
         // ---- held weapon, bottom right: rounds left, and its name for a moment after drawing it
         float rx = W - 18 * s;
         ui.text(rx, H - 40 * s, std::to_string(d.ammo), 22 * s, d.ammo == 0 ? kRed : kWhite, TXT_RIGHT | TXT_SHADOW);
+        {  // grenades left, with a small pictogram
+            const Vec4 gc = d.grenades > 0 ? kWhite : alpha(kDim, 0.6f);
+            float gx = rx - 92 * s, gy = H - 33 * s;
+            ui.rect(gx, gy + 5 * s, 9 * s, 9 * s, gc);
+            ui.rect(gx + 2 * s, gy + 3 * s, 5 * s, 13 * s, gc);
+            ui.rect(gx + 3 * s, gy, 3 * s, 3 * s, gc);
+            ui.rect(gx + 6 * s, gy, 5 * s, 2 * s, gc);
+            ui.text(gx + 15 * s, H - 36 * s, std::to_string(d.grenades), 18 * s, gc, TXT_SHADOW);
+        }
         float na = std::clamp(2.5f - d.weaponNameAge, 0.0f, 1.0f);
         if (na > 0) ui.text(rx, H - 58 * s, weaponDef(d.weapon).name, 14 * s, alpha(kAmber, na), TXT_RIGHT | TXT_SHADOW);
     }

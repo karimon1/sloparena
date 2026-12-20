@@ -25,9 +25,8 @@ the banner and the four weapon shots afterwards.
 
 ## Quick start
 
-Version 1.3.0 adds headshots, a scoped sniper rifle, a rebuilt red-dot sight and animated
-characters. Multiplayer now uses protocol version 5: 1.3.0 and 1.2.0 (or older) cannot play
-together in either direction, so all players and servers must update.
+Version 1.4.0 adds hand grenades. Multiplayer now uses protocol version 6: 1.4.0 and 1.3.0 (or
+older) cannot play together in either direction, so all players and servers must update.
 
 ```sh
 ./run_game.sh        # builds on first run, then launches the client
@@ -54,11 +53,12 @@ Requirements and installation steps for other distributions are in
 | Input | Action |
 |---|---|
 | Mouse | look |
-| Xbox controller | left stick move, right stick look, A jump, B crouch, RT fire, LT aim, bumpers change weapon, Start menu |
+| Xbox controller | left stick move, right stick look, A jump, B crouch, RT fire, LT aim, X grenade, bumpers change weapon, Start menu |
 | W A S D | move |
 | Space | jump. Hold to bunny-hop: speed is kept on landing |
 | Left Ctrl | crouch |
 | Mouse1 / Mouse2 | fire / aim (red dot on DROPOUT, scope on SIGNOFF) |
+| G | grenade: tap to throw, or hold to keep the arm raised and let go to throw |
 | 1 2 3 4 5 | select a weapon |
 | Wheel up / down | previous / next carried weapon, wrapping around; missing weapons are skipped |
 | Q | next carried weapon |
@@ -87,6 +87,11 @@ Hold Mouse2 (or Xbox LT) with DROPOUT for about 2.2x magnification through its r
 SIGNOFF for a 4.5x scope. Shots go exactly where the dot or reticle points once the sight is up
 (under 0.2 s); from the hip both weapons spread, SIGNOFF heavily. Look sensitivity scales with the
 magnification.
+
+**Grenades.** You spawn with two and can carry four; grenade pickups give two. They bounce, roll and
+explode 1.9 s after leaving the hand: up to 130 damage, fading to nothing at 220 units, and walls
+block it. Everyone sees the thrower raise an arm and swing it. You cannot shoot or aim while
+throwing.
 
 **Headshots.** The server tests a separate head volume. A SIGNOFF headshot kills a full-health
 player even through 100 armor. Headshots have their own gold hit marker, sound and kill-feed tag.

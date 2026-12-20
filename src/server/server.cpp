@@ -434,9 +434,10 @@ void Server::sendSnapshots() {
         np.velocity = p.pm.velocity;
         np.yaw = p.yaw;
         np.pitch = p.pitch;
+        np.throwMs = p.throwMs;
         base.players.push_back(np);
     }
-    for (const Projectile& pr : world_->projectiles()) base.projectiles.push_back({pr.id, pr.owner, pr.pos, pr.vel});
+    for (const Projectile& pr : world_->projectiles()) base.projectiles.push_back({pr.id, pr.owner, pr.pos, pr.vel, pr.grenade});
     const auto& items = world_->items();
     for (size_t i = 0; i < items.size() && i < 64; ++i)
         if (items[i].available) base.itemMask |= (1ull << i);
@@ -456,6 +457,7 @@ void Server::sendSnapshots() {
             if (p.hasWeapon[w]) m.weaponMask |= (uint8_t)(1 << w);
             m.ammo[w] = (uint16_t)std::max(0, p.ammo[w]);
         }
+        m.grenades = (uint8_t)p.grenades;
         m.selfAlive = p.alive;
         m.selfSpawnCount = p.spawnCount;
         m.respawnMs = (uint16_t)std::min(p.respawnMs, 60000);

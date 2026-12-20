@@ -52,6 +52,40 @@ int Bot::chooseWeapon(const Player& self, float dist) const {
     return WP_NOISE;
 }
 
+namespace {
+// Pitch whose arc lands closest to `to`, preferring the flatter one. `miss` receives the height error there.
+float throwPitch(const Vec3& from, const Vec3& to, float& miss) {
+    float dist = std::hypot(to.x - from.x, to.z - from.z), best = 0;
+    miss = 1e9f;
+    for (float pitch = -35; pitch <= 50; pitch += 2.5f) {
+        Vec3 v = grenadeVelocity(0, pitch, {});
+        float t = dist / std::max(v.x, 1.0f);
+        float err = std::fabs(from.y + v.y * t - 0.5f * kGrenadeGravity * t * t - to.y);
+        if (err < miss) { miss = err; best = pitch; }
+    }
+    return best;
+}
+}  // namespace
+
+// Grenades go to where an enemy was last seen, mostly to flush one out of cover.
+bool Bot::planThrow(const GameWorld& world, const Player& self, bool visible) {
+    uint32_t now = world.timeMs();
+    if (skill_ < 2 || self.grenades <= 0 || self.throwMs > 0 || target_.id < 0 || now < nextThrowMs_) return false;
+    float dist = length(target_.lastSeenPos - self.pm.origin);
+    if (dist < kGrenadeSplashRadius * 1.3f || dist > 900.0f || now - target_.lastSeenMs > 1800) return false;
+    nextThrowMs_ = now + 700;
+    if (visible && rng_.uniform() > 0.2f) return false;
+    Vec3 eye = self.eye();
+    float miss = 0;
+    float pitch = throwPitch(eye, target_.lastSeenPos, miss);
+    Vec3 d = target_.lastSeenPos - eye;
+    Vec3 dir = normalize(grenadeVelocity(std::atan2(d.z, d.x) * kRad2Deg, pitch, {}));
+    if (miss > 60.0f || !world.visible(eye, eye + dir * 220.0f)) return false;  // it would bounce straight back
+    throwAt_ = target_.lastSeenPos;
+    nextThrowMs_ = now + (uint32_t)rng_.range(5000, 12000);
+    return true;
+}
+
 void Bot::updateTarget(const GameWorld& world, const Player& self) {
     const SkillParams sp = skillParams(skill_);
     Vec3 eye = self.eye();
@@ -109,6 +143,7 @@ void Bot::chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& 
             case IT_AMMO_NOISE: want = self.ammo[WP_NOISE] < 80 ? 30 : 0; break;
             case IT_STATIC_RIFLE: want = !self.hasWeapon[WP_STATIC_RIFLE] ? 135 : (self.ammo[WP_STATIC_RIFLE] < 45 ? 38 : 0); break;
             case IT_SHORTWAVE_CARBINE: want = !self.hasWeapon[WP_CUTTER] ? 140 : (self.ammo[WP_CUTTER] < 55 ? 40 : 0); break;
+            case IT_GRENADES: want = self.grenades < kGrenadeStart ? 45 : 0; break;
             case IT_AMMO_STATIC: want = self.hasWeapon[WP_STATIC_RIFLE] && self.ammo[WP_STATIC_RIFLE] < 100 ? 42 : 0; break;
             case IT_AMMO_SHORTWAVE: want = self.hasWeapon[WP_CUTTER] && self.ammo[WP_CUTTER] < 120 ? 42 : 0; break;
         }
@@ -187,6 +222,7 @@ UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
         aimPitch_ = 0;
         goalNode_ = -1;
         target_ = Target{};
+        nextThrowMs_ = now + (uint32_t)rng_.range(1500, 6000);
     }
     if (!self.alive) {
         // press attack to respawn after the delay
@@ -248,6 +284,25 @@ UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
         cmd.weapon = (uint8_t)chooseWeapon(self, 400);
         // skilled bots bunny-hop on open routes
         if (skill_ >= 4 && (self.pm.flags & PMF_ON_GROUND) && length(self.pm.velocity) > 250) wantJump = true;
+    }
+
+    if (planThrow(world, self, target_.id >= 0 && now - target_.lastSeenMs < 200)) cmd.buttons |= BTN_GRENADE;
+    if (self.throwMs > 0 || (cmd.buttons & BTN_GRENADE)) {
+        Vec3 d = throwAt_ - self.eye();
+        float miss = 0;
+        desiredYaw = std::atan2(d.z, d.x) * kRad2Deg;
+        desiredPitch = throwPitch(self.eye(), throwAt_, miss);
+        engage = false;
+    }
+    // get away from a live grenade; beginners do not notice
+    if (skill_ >= 2) {
+        for (const Projectile& pr : world.projectiles()) {
+            Vec3 d = self.pm.origin - pr.pos;
+            if (pr.grenade && length(d) < kGrenadeSplashRadius && world.visible(self.eye(), pr.pos + Vec3{0, 4, 0})) {
+                moveDir = normalize(Vec3{d.x, 0, d.z});
+                break;
+            }
+        }
     }
 
     // aim error wanders slowly; it shrinks with skill

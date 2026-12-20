@@ -7,7 +7,7 @@ namespace da {
 
 constexpr int kMaxPlayers = 16;
 constexpr int kMaxNameLen = 16;
-constexpr uint16_t kProtocolVersion = 5;
+constexpr uint16_t kProtocolVersion = 6;
 constexpr uint16_t kDefaultPort = 27960;
 
 // ---------------------------------------------------------------- weapons
@@ -65,6 +65,38 @@ constexpr int kRocketSplashDamage = 100;
 constexpr float kRocketKnockback = 5.0f;     // velocity (u/s) per point of splash damage
 constexpr float kSelfDamageScale = 0.5f;
 
+// ---------------------------------------------------------------- hand grenades
+// Not a weapon slot: thrown with its own button while any weapon is held.
+constexpr int kGrenadeStart = 2, kGrenadeMax = 4, kGrenadePickup = 2;
+constexpr int kGrenadeFuseMs = 1900;           // counted from the release
+constexpr float kGrenadeRadius = 2.5f;         // collision size
+constexpr float kGrenadeGravity = 700.0f;
+constexpr float kGrenadeSpeed = 820.0f, kGrenadeLift = 140.0f;
+constexpr float kGrenadeSplashRadius = 220.0f;
+constexpr int kGrenadeSplashDamage = 130;
+constexpr int kKillGrenade = WP_COUNT;         // "weapon" of a grenade kill
+
+// Throw timeline. The arm goes up and waits there while the button is held; letting go swings it
+// forward and the grenade leaves the hand at kThrowReleaseMs.
+constexpr float kThrowRaiseMs = 260.0f, kThrowReleaseMs = 340.0f, kThrowTotalMs = 700.0f;
+
+// Advances a throw by one tick (`ms` 0 = idle). Returns true on the tick the grenade is released.
+// Shared by the server and the client's prediction.
+inline bool stepThrow(float& ms, bool held, bool canStart, float tickMs) {
+    if (ms <= 0) {
+        if (held && canStart) ms = tickMs;
+        return false;
+    }
+    float before = ms;
+    ms += tickMs;
+    if (held && before <= kThrowRaiseMs && ms > kThrowRaiseMs) ms = kThrowRaiseMs;
+    bool released = before < kThrowReleaseMs && ms >= kThrowReleaseMs;
+    if (ms >= kThrowTotalMs) ms = 0;
+    return released;
+}
+
+inline const char* killName(int w) { return w == kKillGrenade ? "GRENADE" : weaponDef(w).name; }
+
 // ---------------------------------------------------------------- items
 enum ItemType : uint8_t {
     IT_HEALTH = 0,     // +25 (to 100)
@@ -80,6 +112,7 @@ enum ItemType : uint8_t {
     IT_SHORTWAVE_CARBINE,
     IT_AMMO_STATIC,
     IT_AMMO_SHORTWAVE,
+    IT_GRENADES,       // +2 (to 4)
     IT_COUNT
 };
 
@@ -98,6 +131,7 @@ inline const ItemDef& itemDef(int t) {
         {"ammo_noise", "DROPOUT ROUNDS", 15000},
         {"static_rifle", "HARDLINE", 5000}, {"shortwave_carbine", "CROSSTALK", 5000},
         {"ammo_static", "HARDLINE ROUNDS", 15000}, {"ammo_shortwave", "CROSSTALK ROUNDS", 15000},
+        {"grenades", "GRENADES", 20000},
     };
     return defs[t < 0 || t >= IT_COUNT ? 0 : t];
 }

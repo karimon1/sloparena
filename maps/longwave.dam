@@ -353,6 +353,12 @@ item static_rifle -2100 0 180
 item shortwave_carbine 1780 96 0
 item ammo_static -1650 0 0
 item ammo_shortwave 900 0 1000
+item grenades -2250 0 80
+item grenades -1420 0 -320
+item grenades -200 0 -620
+item grenades 600 0 -720
+item grenades 1300 0 80
+item grenades 100 0 1120
 
 # ------------------------------------------------ props (model x y z yaw scale)
 prop crt -2336 40 0 90 1

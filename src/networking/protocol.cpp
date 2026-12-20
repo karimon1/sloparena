@@ -8,6 +8,7 @@ namespace {
 constexpr float kVelScale = 8.0f;  // velocity quantization (1/8 unit/s)
 constexpr int kMaxEventsPerMsg = 64;
 constexpr int kMaxProjectiles = 128;
+constexpr float kThrowStepMs = 3.0f;
 
 void writeType(ByteWriter& w, MsgType t) { w.u8((uint8_t)t); }
 }  // namespace
@@ -128,7 +129,7 @@ std::optional<std::vector<UserCmd>> readInput(ByteReader& r) {
         if (r.fail()) return std::nullopt;
         if (std::fabs(c.yaw) > 100000.0f || std::fabs(c.pitch) > 1000.0f) return std::nullopt;
         if (c.weapon >= WP_COUNT) return std::nullopt;
-        c.buttons &= (BTN_JUMP | BTN_ATTACK | BTN_CROUCH | BTN_USE | BTN_AIM);
+        c.buttons &= (BTN_JUMP | BTN_ATTACK | BTN_CROUCH | BTN_USE | BTN_AIM | BTN_GRENADE);
     }
     if (!r.atEnd()) return std::nullopt;
     for (size_t i = 1; i < cmds.size(); ++i)
@@ -155,6 +156,7 @@ void writeSnapshot(ByteWriter& w, const SnapshotMsg& m) {
     w.u8(m.weapon);
     w.u8(m.weaponMask);
     for (int i = 0; i < WP_COUNT; ++i) w.u16(m.ammo[i]);
+    w.u8(m.grenades);
     w.u8(m.selfAlive);
     w.u8(m.selfSpawnCount);
     w.u16(m.respawnMs);
@@ -169,6 +171,7 @@ void writeSnapshot(ByteWriter& w, const SnapshotMsg& m) {
         w.vec3q(p.velocity, kVelScale);
         w.angle16(p.yaw);
         w.i16((int16_t)std::lround(clampf(p.pitch, -90, 90) * 100.0f));
+        w.u8((uint8_t)std::ceil(clampf(p.throwMs, 0, kThrowTotalMs) / kThrowStepMs));
     }
     size_t np = std::min<size_t>(m.projectiles.size(), kMaxProjectiles);
     w.u8((uint8_t)np);
@@ -178,6 +181,7 @@ void writeSnapshot(ByteWriter& w, const SnapshotMsg& m) {
         w.u8(p.owner);
         w.vec3(p.pos);
         w.vec3q(p.vel, kVelScale);
+        w.u8(p.grenade ? 1 : 0);
     }
     w.u64(m.itemMask);
 }
@@ -201,6 +205,7 @@ std::optional<SnapshotMsg> readSnapshot(ByteReader& r) {
     m.weapon = r.u8();
     m.weaponMask = r.u8();
     for (int i = 0; i < WP_COUNT; ++i) m.ammo[i] = r.u16();
+    m.grenades = r.u8();
     m.selfAlive = r.u8();
     m.selfSpawnCount = r.u8();
     m.respawnMs = r.u16();
@@ -217,6 +222,8 @@ std::optional<SnapshotMsg> readSnapshot(ByteReader& r) {
         p.velocity = r.vec3q(kVelScale);
         p.yaw = r.angle16();
         p.pitch = r.i16() / 100.0f;
+        p.throwMs = r.u8() * kThrowStepMs;
+        if (p.throwMs >= kThrowTotalMs + kThrowStepMs) return std::nullopt;
         if (p.id >= kMaxPlayers || p.weapon >= WP_COUNT) return std::nullopt;
     }
     int np = r.u8();
@@ -227,6 +234,9 @@ std::optional<SnapshotMsg> readSnapshot(ByteReader& r) {
         p.owner = r.u8();
         p.pos = r.vec3();
         p.vel = r.vec3q(kVelScale);
+        uint8_t kind = r.u8();
+        if (kind > 1) return std::nullopt;
+        p.grenade = kind == 1;
     }
     m.itemMask = r.u64();
     if (r.fail() || !r.atEnd()) return std::nullopt;
@@ -256,7 +266,7 @@ std::optional<std::vector<GameEvent>> readEvents(ByteReader& r) {
     std::vector<GameEvent> ev((size_t)n);
     for (GameEvent& e : ev) {
         uint8_t t = r.u8();
-        if (t > (uint8_t)EventType::Countdown) return std::nullopt;
+        if (t > (uint8_t)EventType::GrenadeBounce) return std::nullopt;
         e.type = (EventType)t;
         e.a = r.u8();
         e.b = r.u8();

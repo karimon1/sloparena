@@ -45,9 +45,12 @@ SnapshotMsg sampleSnapshot() {
         p.velocity = {100.0f, 0.0f, -50.0f};
         p.yaw = i * 30.0f;
         p.pitch = -10.0f;
+        p.throwMs = i == 2 ? 270.0f : 0.0f;
         s.players.push_back(p);
     }
     s.projectiles.push_back({7, 2, {1, 2, 3}, {900, 0, 0}});
+    s.projectiles.push_back({8, 1, {4, 5, 6}, {10, -20, 0}, true});
+    s.grenades = 3;
     s.itemMask = 0xF0F0ull;
     return s;
 }
@@ -66,7 +69,11 @@ TEST(snapshot_roundtrip) {
     CHECK(d->players.size() == 5);
     CHECK_NEAR(d->players[3].yaw, 90.0, 0.01);
     CHECK_NEAR(d->players[2].velocity.z, -50.0, 0.2);
-    CHECK(d->projectiles.size() == 1 && d->projectiles[0].id == 7);
+    CHECK(d->projectiles.size() == 2 && d->projectiles[0].id == 7);
+    CHECK(!d->projectiles[0].grenade && d->projectiles[1].grenade);
+    CHECK(d->grenades == 3);
+    CHECK(d->players[1].throwMs == 0);
+    CHECK_NEAR(d->players[2].throwMs, 270.0, 3.0);
     CHECK(d->itemMask == s.itemMask);
     CHECK(d->ammo[2] == 9 && d->ammo[WP_STATIC_RIFLE] == 73 && d->ammo[WP_CUTTER] == 91);
 }
@@ -97,7 +104,7 @@ TEST(input_roundtrip_and_validation) {
         c.pitch = -5.0f;
         c.forward = 127;
         c.right = -127;
-        c.buttons = BTN_JUMP | BTN_ATTACK | BTN_AIM;
+        c.buttons = BTN_JUMP | BTN_ATTACK | BTN_AIM | BTN_GRENADE;
         c.weapon = WP_LAUNCHER;
         c.viewTimeMs = 5000 + i;
         cmds.push_back(c);
@@ -110,7 +117,7 @@ TEST(input_roundtrip_and_validation) {
         CHECK((*d)[3].seq == 104);
         CHECK((*d)[0].right == -127);
         CHECK((*d)[2].weapon == WP_LAUNCHER);
-        CHECK((*d)[2].buttons == (BTN_JUMP | BTN_ATTACK | BTN_AIM));
+        CHECK((*d)[2].buttons == (BTN_JUMP | BTN_ATTACK | BTN_AIM | BTN_GRENADE));
     }
     // non-increasing sequence numbers
     cmds[2].seq = cmds[1].seq;

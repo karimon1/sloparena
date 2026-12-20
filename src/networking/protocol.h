@@ -77,12 +77,14 @@ struct NetPlayer {
     Vec3 origin;
     Vec3 velocity;
     float yaw = 0, pitch = 0;
+    float throwMs = 0;  // grenade throw animation (3 ms steps)
 };
 
 struct NetProjectile {
     uint16_t id = 0;
     uint8_t owner = 0;
     Vec3 pos, vel;
+    bool grenade = false;
 };
 
 struct SnapshotMsg {
@@ -98,6 +100,7 @@ struct SnapshotMsg {
     uint8_t weapon = 0;
     uint8_t weaponMask = 0;
     uint16_t ammo[WP_COUNT] = {};
+    uint8_t grenades = 0;
     uint8_t selfAlive = 0;
     uint8_t selfSpawnCount = 0;
     uint16_t respawnMs = 0;

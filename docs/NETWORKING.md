@@ -35,7 +35,7 @@ Every packet starts with a `MsgType` byte. All fields are little-endian and writ
 | Type | Dir | Channel | Contents |
 |---|---|---|---|
 | `C_Hello` (1) | C→S | reliable | magic `DAIR`, protocol version, name, reconnect token |
-| `C_Input` (2) | C→S | unreliable | 1–8 `UserCmd`s (seq, yaw, pitch, move, buttons incl. `BTN_AIM`, weapon, view time) |
+| `C_Input` (2) | C→S | unreliable | 1–8 `UserCmd`s (seq, yaw, pitch, move, buttons incl. `BTN_AIM` and `BTN_GRENADE`, weapon, view time) |
 | `C_Chat` (3) | C→S | reliable | text (sanitized to printable ASCII, max 120) |
 | `C_Command` (4) | C→S | reliable | restart / suicide / pause / unpause (permission-checked) |
 | `S_Welcome` (64) | S→C | reliable | client id, reconnect token, server name, map, limits, rules, server time |
@@ -97,6 +97,16 @@ All of this runs in `GameWorld` on the server; clients only display the result.
   removes view bob, roll and shake so the screen center is that same line.
 * **View time.** `viewTimeMs` ahead of the server clock is treated as "now".
 
+## Grenades
+
+* **Throw.** `stepThrow()` in `game_types.h` is the one timeline used by the server and by the
+  client's prediction: raise (260 ms), wait there while `BTN_GRENADE` is held, release at 340 ms,
+  done at 700 ms. The snapshot carries each player's position on it (`throwMs`, one byte in 3 ms
+  steps), so every client poses the arm from the server's state, also after joining mid-throw.
+* **Flight.** The server moves, bounces and detonates the grenade. Snapshots mark it with a kind
+  byte. Because it curves, clients draw it between two snapshots and never extrapolate it.
+* **Damage.** Splash only: 130 at the center, 0 at 220 units, with a line-of-sight check.
+
 ## Events
 
 Each event is `type, a, b, c, flags, p0`, and `Shot` also carries `p1`. `flags` bit 0 is
@@ -106,7 +116,10 @@ Each event is `type, a, b, c, flags, p0`, and `Shot` also carries `p1`. `flags` 
 |---|---|---|---|---|
 | `Shot` | shooter | 0 miss, 1 player, 2 world | weapon | headshot |
 | `Hit` | attacker | victim | damage before armor | headshot |
-| `Kill` | killer (255 = world) | victim | weapon | headshot |
+| `Kill` | killer (255 = world) | victim | weapon, 5 = grenade | headshot |
+| `GrenadeThrow` | thrower | - | - | - |
+| `GrenadeBounce` | owner | - | impact speed | - |
+| `Explosion` | owner | 0 mortar, 1 grenade | - | - |
 
 Events are broadcast reliably, so every client gets the same zone, damage and kill.
 
@@ -114,6 +127,7 @@ Events are broadcast reliably, so every client gets the same zone, damage and ki
 
 | Version | Game | Change |
 |---|---|---|
+| 6 | 1.4.0 | grenades: `BTN_GRENADE`, grenade count, `throwMs` per player, projectile kind, two new events |
 | 5 | 1.3.0 | event `flags` byte (headshots), one `Shot` event for all hitscan weapons, `BTN_AIM`, weapon slot 2 is now a sniper rifle |
 | 4 | 1.2.0 | ammo for five weapons in snapshots |
 
@@ -131,7 +145,7 @@ Events are broadcast reliably, so every client gets the same zone, damage and ki
   the weapon must be owned, and the refire timer is server-side.
 * **Hello rules.** Messages before `C_Hello`, or a duplicate hello, are strikes. A protocol
   version mismatch is rejected with a reason.
-  The current version is **5** (game 1.3.0). It is incompatible with version 4 (1.2.0) and older in
+  The current version is **6** (game 1.4.0). It is incompatible with version 5 (1.3.0) and older in
   both directions; see "Protocol history".
 * **Text sanitizing.** Names and chat are stripped to printable ASCII and length-limited.
   Duplicate names get a suffix.
@@ -185,6 +199,7 @@ Lowering `sv_snaprate` reduces downstream bandwidth proportionally.
 * `tests/test_network.cpp` runs, in one process over real UDP sockets:
   - two-client sync with combat, checked against the server's ground truth
   - a sniper headshot: both clients must receive the same shot, hit and kill events
+  - a grenade throw: the other client sees the arm raised, the swing, the flight and one explosion
   - rejection of the previous protocol version
   - reconnect with score restore
   - server shutdown detection

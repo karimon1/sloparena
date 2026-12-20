@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/math.h"
+#include "gameplay/game_types.h"
 
 namespace da {
 
@@ -18,13 +19,26 @@ struct RigAnim {
     float phase = 0;          // walk cycle, radians
     float fwd = 0, side = 0;  // body-space stride, -1..1
     float crouch = 0, air = 0;
+    float throwMs = 0;        // grenade throw timeline (see stepThrow), set by the caller
     void update(float dt, const Vec3& velocity, float yaw, bool onGround, bool crouched);
 };
 
 struct RigPose {
     Mat4 torso, head, weapon;
+    Mat4 grenade;             // in the right hand, only while holdsGrenade
+    bool holdsGrenade = false;
     Mat4 thigh[2], shin[2], upperArm[2], foreArm[2];  // 0 = left (-Z), 1 = right (+Z)
 };
+
+// Progress of the three parts of a throw, each 0..1 and eased.
+struct ThrowPose {
+    float raise = 0, swing = 0, recover = 0;
+    float active() const { return raise * (1.0f - recover); }
+};
+ThrowPose throwPose(float ms);
+
+// Transform of a limb mesh that hangs from `from` toward `to` with its front facing `front`.
+Mat4 limbTransform(const Vec3& from, const Vec3& to, const Vec3& front);
 
 // Model space: feet at the origin, facing +X. `seed` keeps players from swaying in unison.
 RigPose poseRig(const RigAnim& a, float pitch, float time, float seed);

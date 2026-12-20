@@ -26,6 +26,11 @@ void ParticleSystem::tracer(const Vec3& a, const Vec3& b, const Vec4& color, flo
 void ParticleSystem::update(float dt) {
     for (size_t i = 0; i < parts_.size();) {
         Particle& p = parts_[i];
+        if (p.delay > 0) {
+            p.delay -= dt;
+            ++i;
+            continue;
+        }
         p.life -= dt;
         if (p.life <= 0) {
             p = parts_.back();
@@ -66,7 +71,7 @@ void ParticleSystem::draw(ShaderManager& sm, const Camera& cam, float time) {
         bool additive = pass == 1;
         verts_.clear();
         for (const Particle& p : parts_) {
-            if (p.additive != additive) continue;
+            if (p.additive != additive || p.delay > 0) continue;
             float t = 1.0f - p.life / p.maxLife;
             float sz = lerpf(p.size, p.sizeEnd, t);
             Vec4 c{lerpf(p.color.x, p.colorEnd.x, t), lerpf(p.color.y, p.colorEnd.y, t), lerpf(p.color.z, p.colorEnd.z, t),
@@ -200,6 +205,101 @@ void ParticleSystem::explosion(const Vec3& pos) {
     ring.life = ring.maxLife = 0.3f;
     ring.shape = PShape::Ring;
     emit(ring);
+}
+
+void ParticleSystem::grenadeExplosion(const Vec3& pos, const Vec3& n) {
+    auto count = [&](int c) { return std::max(1, (int)(c * density_)); };
+    auto away = [&](float spread) { return normalize(n + randDir(rng_) * spread); };  // off the surface
+    const Vec3 at = pos + n * 6.0f;
+
+    for (int i = 0; i < 2; ++i) {  // white flash, gone within a few frames
+        Particle p;
+        p.pos = at + n * 8.0f;
+        p.color = i ? Vec4{1.0f, 0.75f, 0.35f, 0.8f} : Vec4{1.0f, 0.97f, 0.85f, 1.0f};
+        p.colorEnd = {1.0f, 0.5f, 0.15f, 0.0f};
+        p.size = i ? 60.0f : 34.0f;
+        p.sizeEnd = i ? 120.0f : 70.0f;
+        p.life = p.maxLife = i ? 0.14f : 0.07f;
+        emit(p);
+    }
+    for (int i = 0; i < count(26); ++i) {  // fireball: bursts out, stalls in the air, cools to red
+        Particle p;
+        p.pos = at + randDir(rng_) * 4.0f;
+        p.vel = away(1.1f) * rng_.range(120, 460);
+        p.color = {1.0f, rng_.range(0.55f, 0.85f), rng_.range(0.15f, 0.35f), 0.75f};
+        p.colorEnd = {0.45f, 0.08f, 0.02f, 0.0f};
+        p.size = rng_.range(7, 14);
+        p.sizeEnd = rng_.range(22, 36);
+        p.life = p.maxLife = rng_.range(0.22f, 0.48f);
+        p.drag = 7.0f;
+        p.gravity = -60;
+        emit(p);
+    }
+    for (int i = 0; i < count(28); ++i) {  // smoke takes over where the fire dies, and drifts up
+        Particle p;
+        p.pos = at + away(1.0f) * rng_.range(8, 44);
+        p.vel = away(1.0f) * rng_.range(20, 90);
+        float g = rng_.range(0.10f, 0.22f);
+        p.color = {g * 1.15f, g * 1.05f, g * 0.9f, rng_.range(0.65f, 0.9f)};
+        p.colorEnd = {g * 1.3f, g * 1.3f, g * 1.2f, 0.0f};
+        p.size = rng_.range(14, 24);
+        p.sizeEnd = rng_.range(40, 66);
+        p.life = p.maxLife = rng_.range(1.3f, 2.8f);
+        p.delay = rng_.range(0.03f, 0.16f);
+        p.drag = 1.8f;
+        p.gravity = -16;
+        p.additive = false;
+        emit(p);
+    }
+    for (int i = 0; i < count(7); ++i) {  // earth thrown up in spikes, each a row of puffs
+        Vec3 dir = away(0.75f);
+        float speed = rng_.range(260, 430);
+        for (int k = 1; k <= 6; ++k) {
+            Particle p;
+            p.pos = at;
+            p.vel = dir * (speed * k / 6.0f);
+            p.color = {0.27f, 0.24f, 0.18f, 0.75f};
+            p.colorEnd = {0.22f, 0.21f, 0.17f, 0.0f};
+            p.size = 7.5f - k * 0.8f;
+            p.sizeEnd = 19.0f - k * 1.8f;
+            p.life = p.maxLife = rng_.range(0.55f, 0.95f);
+            p.drag = 3.2f;
+            p.gravity = 260;
+            p.additive = false;
+            emit(p);
+        }
+    }
+    Vec3 u = normalize(cross(n, std::fabs(n.y) < 0.9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0})), v = cross(n, u);
+    for (int i = 0, rim = count(26); i < rim; ++i) {  // dust racing outward along the surface
+        float a = 2.0f * kPi * (i + rng_.uniform()) / rim;
+        Particle p;
+        p.pos = pos + n * rng_.range(3, 7);
+        p.vel = (u * std::cos(a) + v * std::sin(a)) * rng_.range(330, 520) + n * rng_.range(5, 30);
+        p.color = {0.42f, 0.39f, 0.31f, 0.5f};
+        p.colorEnd = {0.32f, 0.31f, 0.26f, 0.0f};
+        p.size = rng_.range(5, 9);
+        p.sizeEnd = rng_.range(20, 32);
+        p.life = p.maxLife = rng_.range(0.6f, 1.1f);
+        p.drag = 4.5f;
+        p.additive = false;
+        emit(p);
+    }
+    for (int i = 0; i < count(60); ++i) {
+        bool hot = i % 5 < 3;  // glowing fragments and dark chips of the surface
+        Particle p;
+        p.pos = at;
+        p.vel = away(hot ? 1.2f : 0.9f) * (hot ? rng_.range(250, 800) : rng_.range(120, 420));
+        p.color = hot ? Vec4{1.0f, 0.85f, 0.5f, 1.0f} : Vec4{0.2f, 0.18f, 0.14f, 1.0f};
+        p.colorEnd = hot ? Vec4{0.9f, 0.2f, 0.03f, 0.0f} : Vec4{0.14f, 0.13f, 0.1f, 0.4f};
+        p.size = hot ? rng_.range(0.6f, 1.3f) : rng_.range(0.9f, 2.4f);
+        p.sizeEnd = hot ? 0.3f : p.size * 0.8f;
+        p.life = p.maxLife = hot ? rng_.range(0.25f, 0.7f) : rng_.range(0.6f, 1.2f);
+        p.drag = hot ? 1.5f : 0.4f;
+        p.gravity = hot ? 420.0f : 700.0f;
+        p.additive = hot;
+        p.shape = PShape::Pixel;
+        emit(p);
+    }
 }
 
 void ParticleSystem::muzzle(const Vec3& pos, const Vec3& dir, const Vec3& color) {

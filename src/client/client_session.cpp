@@ -306,6 +306,7 @@ void ClientSession::onSnapshot(const SnapshotMsg& s) {
     if (respawned) {
         lastSpawnCount_ = s.selfSpawnCount;
         spawnFlag_ = true;
+        throwMs_ = throwPrevMs_ = 0;
     }
 
     // ---- reconciliation
@@ -357,7 +358,11 @@ void ClientSession::runTick(const InputSample& in) {
         lastWeapon_ = wpn;
     }
     weaponReadyMs_ = std::max(-kTickMs, weaponReadyMs_ - kTickMs);
-    if (alive && (c.buttons & BTN_ATTACK) && weaponReadyMs_ <= 0 && last_.ammo[wpn] > 0 &&
+    throwPrevMs_ = throwMs_;
+    if (!alive || last_.matchState == MatchState::Intermission) throwMs_ = 0;
+    else if (stepThrow(throwMs_, c.buttons & BTN_GRENADE, last_.grenades > 0, kTickMs)) localEvents_.push_back({LocalEvent::Throw});
+    if (throwPrevMs_ <= 0 && throwMs_ > 0) localEvents_.push_back({LocalEvent::ThrowStart});
+    if (alive && (c.buttons & BTN_ATTACK) && weaponReadyMs_ <= 0 && throwMs_ <= 0 && last_.ammo[wpn] > 0 &&
         last_.matchState != MatchState::Intermission) {
         LocalEvent e{LocalEvent::Fire};
         e.weapon = wpn;
@@ -383,6 +388,11 @@ PlayerMove ClientSession::localMoveInterpolated() const {
     float alpha = (float)std::clamp(tickAccum_ / kTickDt, 0.0, 1.0);
     m.origin = lerp(predPrev_.origin, pred_.origin, alpha) + errorOffset_;
     return m;
+}
+
+float ClientSession::localThrowMs() const {
+    if (throwMs_ <= throwPrevMs_) return throwMs_;
+    return lerpf(throwPrevMs_, throwMs_, (float)std::clamp(tickAccum_ / kTickDt, 0.0, 1.0));
 }
 
 bool ClientSession::spawnedSinceLastQuery() {
@@ -418,7 +428,7 @@ std::vector<RemotePlayerView> ClientSession::remotePlayers() const {
     auto emitFrom = [&](const SnapshotMsg& s, float extrapolateSec) {
         for (const NetPlayer& p : s.players) {
             if (p.id == clientId_) continue;
-            RemotePlayerView v{p.id, p.flags, p.weapon, p.origin, p.velocity, p.yaw, p.pitch};
+            RemotePlayerView v{p.id, p.flags, p.weapon, p.origin, p.velocity, p.yaw, p.pitch, p.throwMs};
             if ((p.flags & NPF_ALIVE) && extrapolateSec > 0) v.origin += p.velocity * extrapolateSec;
             out.push_back(v);
         }
@@ -433,7 +443,7 @@ std::vector<RemotePlayerView> ClientSession::remotePlayers() const {
                                                  : (float)((rt - a->serverTimeMs) / (double)(b->serverTimeMs - a->serverTimeMs));
     for (const NetPlayer& pb : b->players) {
         if (pb.id == clientId_) continue;
-        RemotePlayerView v{pb.id, pb.flags, pb.weapon, pb.origin, pb.velocity, pb.yaw, pb.pitch};
+        RemotePlayerView v{pb.id, pb.flags, pb.weapon, pb.origin, pb.velocity, pb.yaw, pb.pitch, pb.throwMs};
         for (const NetPlayer& pa : a->players) {
             if (pa.id != pb.id) continue;
             if (pa.spawnCount == pb.spawnCount && ((pa.flags ^ pb.flags) & NPF_ALIVE) == 0) {
@@ -441,6 +451,9 @@ std::vector<RemotePlayerView> ClientSession::remotePlayers() const {
                 v.velocity = lerp(pa.velocity, pb.velocity, t);
                 v.yaw = lerpAngle(pa.yaw, pb.yaw, t);
                 v.pitch = lerpf(pa.pitch, pb.pitch, t);
+                // the throw only runs forward; across its start or end there is nothing to blend
+                if (pa.throwMs > 0 && pb.throwMs >= pa.throwMs) v.throwMs = lerpf(pa.throwMs, pb.throwMs, t);
+                else v.throwMs = t < 0.5f ? pa.throwMs : pb.throwMs;
                 v.flags = t < 0.5f ? pa.flags : pb.flags;
             }
             break;
@@ -453,14 +466,33 @@ std::vector<RemotePlayerView> ClientSession::remotePlayers() const {
 std::vector<ProjectileView> ClientSession::projectiles() const {
     std::vector<ProjectileView> out;
     if (snaps_.empty()) return out;
-    // Projectiles move linearly, so extrapolating from the newest snapshot at render time is exact
+    // Rockets move linearly, so extrapolating from the newest snapshot at render time is exact
     // until impact; this keeps rockets visually in sync with the interpolated world.
     const SnapshotMsg& s = snaps_.back().second;
     double rt = serverTimeEst_ - interpMs;
     float dt = (float)((rt - s.serverTimeMs) / 1000.0);
+    // Grenades curve and bounce: they are drawn between the two snapshots around the render time.
+    const SnapshotMsg *a = nullptr, *b = nullptr;
+    for (size_t i = 0; i + 1 < snaps_.size() && !b; ++i)
+        if (snaps_[i].second.serverTimeMs <= rt && rt <= snaps_[i + 1].second.serverTimeMs) {
+            a = &snaps_[i].second;
+            b = &snaps_[i + 1].second;
+        }
+    auto at = [](const SnapshotMsg& m, uint16_t id) -> const NetProjectile* {
+        for (const NetProjectile& q : m.projectiles) if (q.id == id) return &q;
+        return nullptr;
+    };
     for (const NetProjectile& p : s.projectiles) {
+        if (p.grenade) {
+            if (!b) { out.push_back({p.id, p.owner, p.pos, p.vel, true}); continue; }
+            const NetProjectile *pa = at(*a, p.id), *pb = at(*b, p.id);
+            if (!pb) continue;  // not thrown yet at the render time
+            float t = (float)((rt - a->serverTimeMs) / std::max(1.0, (double)(b->serverTimeMs - a->serverTimeMs)));
+            out.push_back({p.id, p.owner, pa ? lerp(pa->pos, pb->pos, t) : pb->pos, pb->vel, true});
+            continue;
+        }
         float d = std::max(dt, -0.3f);
-        out.push_back({p.id, p.owner, p.pos + p.vel * d, p.vel});
+        out.push_back({p.id, p.owner, p.pos + p.vel * d, p.vel, false});
     }
     return out;
 }

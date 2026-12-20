@@ -41,17 +41,19 @@ struct RemotePlayerView {
     uint8_t weapon = 0;
     Vec3 origin, velocity;
     float yaw = 0, pitch = 0;
+    float throwMs = 0;
 };
 
 struct ProjectileView {
     uint16_t id;
     uint8_t owner;
     Vec3 pos, vel;
+    bool grenade;
 };
 
 // Locally predicted events for immediate feedback (sounds/fx) on the own player.
 struct LocalEvent {
-    enum Type { Jump, Land, Pad, Step, Fire } type;
+    enum Type { Jump, Land, Pad, Step, Fire, ThrowStart, Throw } type;
     float value = 0;
     int weapon = 0;
 };
@@ -84,6 +86,7 @@ public:
     PlayerMove localMoveInterpolated() const;  // smoothed between ticks + error correction
     const PlayerMove& localMove() const { return pred_; }
     const SnapshotMsg& lastSnapshot() const { return last_; }
+    float localThrowMs() const;  // own grenade throw (predicted), 0 = none
     bool localAlive() const { return last_.selfAlive != 0; }
     bool spawnedSinceLastQuery();  // true once after each respawn (for view snap)
     float spawnYaw() const { return last_.selfYaw; }
@@ -164,6 +167,7 @@ private:
     uint8_t lastSpawnCount_ = 0;
     bool spawnFlag_ = false;
     float weaponReadyMs_ = 0;
+    float throwMs_ = 0, throwPrevMs_ = 0;
     uint8_t lastWeapon_ = 0;
 
     // snapshots

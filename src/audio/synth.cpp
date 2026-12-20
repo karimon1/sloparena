@@ -183,6 +183,43 @@ std::vector<int16_t> generate(SoundId id) {
             normalize(b, 0.85f);
             break;
         }
+        case SND_GRENADE_PIN:  // pin pulled, lever held
+            b = noiseBurst(0.16f, 7000, 0.004f, 51);
+            addTone(b, 0, 0.04f, 3100, 2700, 0.5f, 0, 0.012f);
+            addTone(b, 0.07f, 0.08f, 4200, 3900, 0.45f, 0, 0.025f);
+            normalize(b, 0.4f);
+            break;
+        case SND_GRENADE_THROW: {  // sleeve through the air
+            b = make(0.3f);
+            OnePole hi, lo;
+            for (size_t i = 0; i < b.size(); ++i) {
+                float k = tsec(i) / 0.3f, n = rng.range(-1, 1);
+                float w = std::sin(k * 3.14159f);
+                b[i] = (hi.process(n, 500.0f + 2600.0f * w) - lo.process(n, 350.0f)) * w * w;
+            }
+            normalize(b, 0.4f);
+            break;
+        }
+        case SND_GRENADE_BOUNCE:  // dull steel on concrete
+            b = noiseBurst(0.22f, 2600, 0.007f, 53);
+            addTone(b, 0, 0.2f, 1180, 1140, 0.5f, 0, 0.035f);
+            addTone(b, 0, 0.14f, 2730, 2690, 0.25f, 0, 0.02f);
+            addTone(b, 0, 0.08f, 260, 150, 0.8f, 0, 0.02f);
+            normalize(b, 0.5f);
+            break;
+        case SND_GRENADE_EXPLOSION: {  // hard crack, deep pressure wave, echo, rubble raining down
+            b = report({2.2f, 5200, 0.06f, 38, 0.3f, 3.4f, 0.42f, 0, 2.6f}, 57);
+            Buf dry = b;
+            OnePole lp;
+            size_t d = (size_t)(0.17f * kRate);
+            for (size_t i = d; i < b.size(); ++i) b[i] += lp.process(dry[i - d], 700.0f) * 0.45f;
+            for (int i = 0; i < 26; ++i) {
+                float t0 = 0.3f + 1.5f * rng.uniform() * rng.uniform(), f = rng.range(500, 1900);
+                addTone(b, t0, 0.04f, f, f * 0.6f, rng.range(0.03f, 0.1f), 0, 0.01f);
+            }
+            normalize(b, 0.95f);
+            break;
+        }
         case SND_IMPACT: {  // chip of masonry: click, then grit falling
             b = noiseBurst(0.16f, 5200, 0.012f, 17);
             Buf grit = noiseBurst(0.16f, 1800, 0.05f, 18);

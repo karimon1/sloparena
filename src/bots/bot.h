@@ -29,6 +29,7 @@ private:
     void chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& self);
     void updateTarget(const GameWorld& world, const Player& self);
     Vec3 followPath(const GameWorld& world, const NavGraph& nav, const Player& self, bool& wantJump);
+    bool planThrow(const GameWorld& world, const Player& self, bool visible);
     int chooseWeapon(const Player& self, float dist) const;
 
     int id_;
@@ -50,6 +51,8 @@ private:
     int strafeDir_ = 1;
     uint32_t nextStrafeFlipMs_ = 0;
     uint32_t nextJumpMs_ = 0;
+    Vec3 throwAt_;
+    uint32_t nextThrowMs_ = 0;
     uint8_t lastSpawnCount_ = 255;
 };
 

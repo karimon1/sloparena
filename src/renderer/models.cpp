@@ -277,6 +277,7 @@ ModelId ModelLibrary::itemModel(int item) {
         case IT_SNIPER: return MDL_WEAPON_SNIPER;
         case IT_STATIC_RIFLE: return MDL_WEAPON_STATIC;
         case IT_SHORTWAVE_CARBINE: return MDL_WEAPON_SHORTWAVE;
+        case IT_GRENADES: return MDL_GRENADE;
         default: return MDL_ITEM_AMMO;
     }
 }
@@ -375,6 +376,19 @@ void ModelLibrary::build() {
     m.setColor({1.0f, 0.5f, 0.1f}, 0.5f);
     m.cylinderX({-10, 0, 0}, 2.4f, 2, 6);
     models_[MDL_ROCKET].upload(m);
+
+    m = MeshBuilder{};  // fragmentation grenade, centered on its body
+    m.setColor({0.25f, 0.29f, 0.16f});
+    m.sphere({0, 0, 0}, 1.75f, 6, 8);
+    m.setColor({0.18f, 0.21f, 0.12f});
+    for (float y : {-0.75f, 0.0f, 0.75f}) m.cylinder({0, y - 0.14f, 0}, 1.82f - std::fabs(y) * 0.2f, 0.28f, 8);  // scored bands
+    m.setColor({0.36f, 0.36f, 0.33f});
+    m.cylinder({0, 1.5f, 0}, 0.75f, 0.9f, 8);                  // fuse
+    m.box({-0.35f, 2.2f, -0.35f}, {1.6f, 2.5f, 0.35f});        // safety lever
+    m.box({1.5f, -0.6f, -0.35f}, {1.95f, 2.5f, 0.35f});
+    m.setColor({0.9f, 0.7f, 0.15f});
+    m.cylinder({0, 1.35f, 0}, 1.15f, 0.2f, 8);                 // marking
+    models_[MDL_GRENADE].upload(m);
     LOGI("model library built");
 }
 

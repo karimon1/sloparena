@@ -19,9 +19,10 @@ Joint reach(const Vec3& a, const Vec3& target, float l1, float l2, const Vec3& p
     Vec3 bend = normalize(pole - dir * dot(pole, dir));
     return {a + dir * (l1 * c) + bend * (l1 * std::sqrt(1.0f - c * c)), a + dir * dist};
 }
+}  // namespace
 
 // Bone meshes hang from their joint along -Y with their front on +X.
-Mat4 bone(const Vec3& from, const Vec3& to, const Vec3& front) {
+Mat4 limbTransform(const Vec3& from, const Vec3& to, const Vec3& front) {
     Vec3 y = normalize(from - to);
     Vec3 x = normalize(front - y * dot(front, y));
     Vec3 z = cross(x, y);
@@ -32,7 +33,15 @@ Mat4 bone(const Vec3& from, const Vec3& to, const Vec3& front) {
     m.at(3, 0) = from.x; m.at(3, 1) = from.y; m.at(3, 2) = from.z;
     return m;
 }
-}  // namespace
+
+ThrowPose throwPose(float ms) {
+    auto ease = [&](float from, float to) {
+        float k = saturate((ms - from) / (to - from));
+        return k * k * (3.0f - 2.0f * k);
+    };
+    if (ms <= 0) return {};
+    return {ease(0, kThrowRaiseMs), ease(kThrowRaiseMs, kThrowReleaseMs + 70.0f), ease(kThrowReleaseMs + 110.0f, kThrowTotalMs)};
+}
 
 void RigAnim::update(float dt, const Vec3& v, float yaw, bool onGround, bool crouched) {
     float speed = std::sqrt(v.x * v.x + v.z * v.z);
@@ -54,24 +63,28 @@ RigPose poseRig(const RigAnim& a, float pitch, float time, float seed) {
     float breath = std::sin(time * 1.7f + seed * 9.0f) * still;
     float shift = std::sin(time * 0.63f + seed * 5.0f) * still;
 
-    float lean = 7.0f * a.fwd * (1.0f - a.crouch) + 24.0f * a.crouch;
+    // a throw leans back and turns the right shoulder away, then whips both forward
+    const ThrowPose th = throwPose(a.throwMs);
+    const float coil = (th.raise - 2.4f * th.swing) * (1.0f - th.recover);
+
+    float lean = 7.0f * a.fwd * (1.0f - a.crouch) + 24.0f * a.crouch - 7.0f * coil;
     float spine = kNeckY - kHipY;
     float neckY = lerpf(kNeckY, 29.5f, a.crouch) - move * (1.0f - a.crouch) * (0.6f + 0.9f * std::fabs(std::cos(a.phase)));
     // The hips move back as the body leans so that the head stays over the head hit volume.
     Vec3 hips{-spine * std::sin(lean * kDeg2Rad), neckY - spine * std::cos(lean * kDeg2Rad) - 0.15f + breath * 0.12f, shift * 0.9f};
     const float twist = 24.0f;  // bladed stance: left shoulder leads, toward the handguard
     p.torso = Mat4::translate(hips) * Mat4::rotateZ(-lean) * Mat4::rotateX(-shift * 1.6f + a.side * 4.0f) *
-              Mat4::rotateY(twist + breath * 0.8f + a.fwd * std::cos(a.phase) * 5.0f) * Mat4::translate({0, -kHipY, 0});
+              Mat4::rotateY(twist + 20.0f * coil + breath * 0.8f + a.fwd * std::cos(a.phase) * 5.0f) * Mat4::translate({0, -kHipY, 0});
     Vec3 neck = p.torso.transformPoint({0, kNeckY, 0});
     p.head = Mat4::translate(neck) * Mat4::rotateY(shift * 2.5f) * Mat4::rotateZ(pitch * 0.55f + breath * 0.7f) *
              Mat4::translate({0, -kNeckY, 0});
 
     for (int i = 0; i < 2; ++i) {
         float s = i ? 1.0f : -1.0f;
-        float th = a.phase + (i ? kPi : 0.0f);
+        float step = a.phase + (i ? kPi : 0.0f);
         Vec3 hip = hips + Vec3{0, 0, s * kHipZ};
-        float stride = std::cos(th) * 14.0f * (1.0f - 0.35f * a.crouch);
-        float lift = std::max(0.0f, -std::sin(th)) * 7.5f * move;
+        float stride = std::cos(step) * 14.0f * (1.0f - 0.35f * a.crouch);
+        float lift = std::max(0.0f, -std::sin(step)) * 7.5f * move;
         // neutral stance: feet a little apart, the left one forward
         Vec3 foot{-s * 2.2f * (1.0f - move) + s * -2.5f * a.crouch + a.fwd * stride, kAnkle + lift, s * (kHipZ + 1.0f) + a.side * stride};
         Vec3 tucked{i ? -7.0f : 6.0f, kAnkle + (i ? 6.0f : 9.0f), s * (kHipZ + 0.8f)};
@@ -79,22 +92,38 @@ RigPose poseRig(const RigAnim& a, float pitch, float time, float seed) {
         // toes turn into sideways steps
         Vec3 toes = normalize(Vec3{1, 0, 0.5f * a.side * clampf(a.fwd * 4.0f + 1.0f, -1.0f, 1.0f) + s * 0.12f});
         Joint j = reach(hip, foot, kThigh, kShin, toes);
-        p.thigh[i] = bone(hip, j.mid, toes);
-        p.shin[i] = bone(j.mid, j.end, toes);
+        p.thigh[i] = limbTransform(hip, j.mid, toes);
+        p.shin[i] = limbTransform(j.mid, j.end, toes);
     }
 
     // the weapon follows the view pitch; both hands stay on it
-    Mat4 aim = Mat4::translate({neck.x, neck.y - 5.5f + breath * 0.25f, 4.6f}) * Mat4::rotateZ(pitch);
+    Mat4 aim = Mat4::translate({neck.x, neck.y - 5.5f + breath * 0.25f, 4.6f}) * Mat4::translate({-1.0f * th.active(), -4.0f * th.active(), -3.0f * th.active()}) *
+               Mat4::rotateZ(pitch * (1.0f - 0.7f * th.active()) - 22.0f * th.active());
     p.weapon = aim * Mat4::translate({10.5f, 0.2f, 0});
-    const Vec3 grip[2] = {p.weapon.transformPoint({8.0f, -1.8f, -0.6f}), p.weapon.transformPoint({-0.5f, -4.0f, 0.3f})};
+    Vec3 grip[2] = {p.weapon.transformPoint({8.0f, -1.8f, -0.6f}), p.weapon.transformPoint({-0.5f, -4.0f, 0.3f})};
+    float elbowOut = 0;
+    if (a.throwMs > 0) {
+        // right hand: off the grip, up behind the head, over the top, down across the body, back
+        Mat4 view = Mat4::translate(neck) * Mat4::rotateZ(pitch * 0.5f);
+        const Vec3 cocked = view.transformPoint({-6.0f, 16.5f, 11.0f}), front = view.transformPoint({13.5f, 11.5f, 7.0f}),
+                   through = view.transformPoint({13.5f, -11.0f, 1.0f});
+        Vec3 hand = lerp(grip[1], cocked, th.raise);
+        if (th.swing > 0) hand = th.swing < 0.6f ? lerp(cocked, front, th.swing / 0.6f) : lerp(front, through, (th.swing - 0.6f) / 0.4f);
+        grip[1] = lerp(hand, grip[1], th.recover);
+        elbowOut = th.raise * (1.0f - th.swing);
+    }
     for (int i = 0; i < 2; ++i) {
         float s = i ? 1.0f : -1.0f;
         Vec3 shoulder = p.torso.transformPoint({0, kShoulderY, s * kShoulderZ});
-        Vec3 pole = normalize(Vec3{-0.25f, -1.0f, s * 0.7f});
+        Vec3 pole{-0.25f, -1.0f, s * 0.7f};
+        if (i) pole = lerp(pole, {0.1f, -0.1f, 1.0f}, elbowOut);
+        pole = normalize(pole);
         Joint j = reach(shoulder, grip[i], kUpperArm, kForeArm, pole);
-        p.upperArm[i] = bone(shoulder, j.mid, {1, 0.2f, 0});
-        p.foreArm[i] = bone(j.mid, j.end, {0.2f, 1, 0});
+        p.upperArm[i] = limbTransform(shoulder, j.mid, {1, 0.2f, 0});
+        p.foreArm[i] = limbTransform(j.mid, j.end, {0.2f, 1, 0});
     }
+    p.holdsGrenade = a.throwMs > 60.0f && a.throwMs < kThrowReleaseMs;
+    p.grenade = p.foreArm[1] * Mat4::translate({0.6f, -kForeArm - 2.2f, 0}) * Mat4::rotateX(180) * Mat4::scale({1.3f, 1.3f, 1.3f});
     return p;
 }
 
