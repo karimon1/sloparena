@@ -389,9 +389,9 @@ TEST(grenade_damage_falls_off_and_walls_stop_it) {
     bool killed = false;
     blast("", {20, 0, 0}, killed);
     CHECK(killed);
-    int mid = blast("", {120, 0, 0}, killed), far = blast("", {190, 0, 0}, killed);
+    int mid = blast("", {120, 0, 0}, killed), edge = blast("", {190, 0, 0}, killed);
     CHECK(mid > 45 && mid < 95);
-    CHECK(far > 5 && far < mid);
+    CHECK(edge > 5 && edge < mid);
     CHECK(blast("", {260, 0, 0}, killed) == 0);
     CHECK(blast("box -1440 0 -400 -1424 200 400 concrete\n", {120, 0, 0}, killed) == 0);
 }

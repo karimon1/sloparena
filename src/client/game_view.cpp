@@ -236,10 +236,10 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
                 a_->play(SND_GRENADE_EXPLOSION, e.p0, 1.0f, 0.94f + hash01((uint32_t)(e.p0.x * 13 + e.p0.z)) * 0.12f);
                 lights_.push_back({{e.p0 + Vec3{0, 20, 0}, 560.0f, {2.4f, 1.9f, 1.2f}}, 0.1f, 0.1f});    // flash
                 lights_.push_back({{e.p0 + Vec3{0, 24, 0}, 380.0f, {1.7f, 0.75f, 0.22f}}, 0.55f, 0.55f});  // fire
-                float near = saturate(1.0f - length(e.p0 - eyePos_) / 800.0f);
-                shake_ = std::max(shake_, near * 1.7f);
-                flashFx_ = std::max(flashFx_, near * near * 0.45f);
-                glitchFx_ = std::max(glitchFx_, near * near * 0.6f);
+                float closeness = saturate(1.0f - length(e.p0 - eyePos_) / 800.0f);
+                shake_ = std::max(shake_, closeness * 1.7f);
+                flashFx_ = std::max(flashFx_, closeness * closeness * 0.45f);
+                glitchFx_ = std::max(glitchFx_, closeness * closeness * 0.6f);
                 break;
             }
             r_->particles.explosion(e.p0);
