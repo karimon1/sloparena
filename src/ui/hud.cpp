@@ -34,15 +34,15 @@ void drawHurt(UIDraw& ui, const HudData& d, float W, float H, float s, float t) 
     for (int i = 0; i < 4; ++i) {
         float k = std::clamp(std::max(d.hurtEdge[i], low), 0.0f, 1.0f);
         if (k <= 0.01f) continue;
-        const bool side = i == 1 || i == 3, far = i == 1 || i == 2;
+        const bool side = i == 1 || i == 3, farSide = i == 1 || i == 2;
         const float span = side ? W : H;
         // a wide soft glow under a dense rim
         for (auto [depth, a] : {std::pair<float, float>{0.34f, 0.42f}, {0.13f, 0.55f}}) {
             float size = span * depth * (0.65f + 0.35f * k);
             Vec4 rim{0.62f, 0.02f, 0.02f, a * k};
-            float at = far ? span - size : 0.0f;
-            if (side) ui.gradient(at, 0, size, H, far ? clear : rim, far ? rim : clear, true);
-            else ui.gradient(0, at, W, size, far ? clear : rim, far ? rim : clear, false);
+            float at = farSide ? span - size : 0.0f;
+            if (side) ui.gradient(at, 0, size, H, farSide ? clear : rim, farSide ? rim : clear, true);
+            else ui.gradient(0, at, W, size, farSide ? clear : rim, farSide ? rim : clear, false);
         }
     }
     // an arc around the crosshair points at each attacker
