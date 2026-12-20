@@ -1,5 +1,11 @@
 **SLOPARENA**: a fast multiplayer arena shooter set inside a late-90s broadcast that went wrong.
 
+### New in 1.5.1
+- Fixed on Windows: "font missing" at startup when the folder or user name contains letters such as
+  ö, ş, ı or ğ (for example "Yeni klasör").
+- Clearer message when the zip was not fully extracted.
+- Plays together with 1.5.0.
+
 ### New in 1.5.0
 - **Not compatible with 1.4.0 or older.** The network protocol is now version 7; players and servers
   must all update.

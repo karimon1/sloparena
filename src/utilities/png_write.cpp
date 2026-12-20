@@ -2,6 +2,8 @@
 
 #include <cstdio>
 
+#include "core/fs.h"
+
 namespace da {
 
 namespace {
@@ -76,7 +78,7 @@ std::vector<uint8_t> encodePng(int w, int h, int ch, const uint8_t* px) {
 
 bool writePng(const std::string& path, int w, int h, int ch, const uint8_t* px) {
     std::vector<uint8_t> data = encodePng(w, h, ch, px);
-    FILE* f = std::fopen(path.c_str(), "wb");
+    FILE* f = fsOpen(path, "wb");
     if (!f) return false;
     bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
     return std::fclose(f) == 0 && ok;

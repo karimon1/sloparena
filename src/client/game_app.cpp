@@ -297,7 +297,9 @@ bool GameApp::init(int argc, char** argv) {
         LOGE("renderer started with shader errors");
     }
     if (!ui_.init(fsDataPath("assets/fonts/DejaVuSansMono-Bold.ttf"))) {
-        bootError_ = "font missing (assets/fonts/DejaVuSansMono-Bold.ttf)";
+        bootError_ = "The game files were not found.\n\nExtract the whole zip into a folder and start the game from there. "
+                     "The folders assets, config, maps and shaders must be next to the program.\n\nMissing: " +
+                     fsDataPath("assets/fonts/DejaVuSansMono-Bold.ttf");
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "SLOPARENA", bootError_.c_str(), window_);
         return false;
     }
@@ -1252,7 +1254,7 @@ void GameApp::screenshot() {
         std::strftime(name, sizeof(name), "sloparena_%Y%m%d_%H%M%S.png", std::localtime(&now));
         std::string dir = fsUserDir() + "/screenshots";
         std::error_code ec;
-        std::filesystem::create_directories(dir, ec);
+        std::filesystem::create_directories(fsPath(dir), ec);
         path = dir + "/" + name;
     }
     if (writePng(path, w, h, 3, flipped.data())) {

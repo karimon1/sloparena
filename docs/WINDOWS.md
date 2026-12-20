@@ -50,6 +50,7 @@ kişi `JOIN BY ADDRESS` alanına kuranın Tailscale adresini yazar (`100.` ile b
 |---|---|
 | `PROTOCOL MISMATCH` | Sürümler farklı. İki taraf da son sürümü indirsin. |
 | `NO CARRIER: SERVER DID NOT ANSWER` | Adresi ve portu kontrol et. Kuranın güvenlik duvarı `sloparena_server.exe` için UDP'ye izin vermeli; internetten oynuyorsanız port yönlendirmesi gerekir. |
+| `font missing` | 1.5.0 sürümünde, klasör yolunda Türkçe harf varsa çıkar. Son sürümü indir ya da klasörü `C:\sloparena` içine taşı. |
 | DLL bulunamadı hatası | Zip'in tamamını ayıkla, `sloparena.exe` dosyasını klasöründen çıkarma. |
 | Oyun hiç açılmıyor | Ekran kartı sürücüsünü güncelle. Windows 11'de Akıllı Uygulama Denetimi imzasız programları engelleyebilir. |
 | Oyun yavaş | `SETTINGS → VIDEO`: Render Scale'i düşür, EDGE SMOOTHING'i kapat. |
@@ -103,6 +104,7 @@ network. Then join with the host's Tailscale address (it starts with `100.`); no
 |---|---|
 | `PROTOCOL MISMATCH` | Different versions. Both sides should download the latest release. |
 | `NO CARRIER: SERVER DID NOT ANSWER` | Check the address and port. The host's firewall must allow UDP for `sloparena_server.exe`; over the internet the port must be forwarded. |
+| `font missing` | Happens in 1.5.0 when the folder path has non-English letters. Download the latest release or move the folder to `C:\sloparena`. |
 | A DLL was not found | Extract the whole zip and leave `sloparena.exe` in its folder. |
 | The game does not start | Update the graphics driver. On Windows 11, Smart App Control can block unsigned programs. |
 | The game is slow | `SETTINGS → VIDEO`: lower Render Scale, turn EDGE SMOOTHING off. |

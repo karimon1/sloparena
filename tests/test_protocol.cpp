@@ -1,8 +1,10 @@
 // Protocol serialization and malformed-input rejection tests.
+#include <cstdlib>
 #include <cstring>
 #include <chrono>
 #include <filesystem>
 
+#include "utilities/png_write.h"
 #include "core/rng.h"
 #include "networking/protocol.h"
 #include "test_framework.h"
@@ -291,4 +293,43 @@ TEST(shipped_example_configs_parse) {
     CHECK(c.getString("r_resolution") == "1280x720");
     CHECK(c.getString("bind_crouch") == "Left Ctrl");
     CHECK_NEAR(c.getFloat("r_scale"), 0.5f, 1e-6f);
+}
+
+// Folder and user names with Turkish (or any other) letters, also ones missing from the Windows code page.
+TEST(files_work_in_folders_with_non_ascii_names) {
+    namespace fs = std::filesystem;
+    const std::string name = "sloparena_Yeni klas\xC3\xB6r_\xC4\xB1\xC5\x9F\xC4\x9F\xC4\xB0_\xE6\x97\xA5";
+    const std::string dir = da::fsString(fs::temp_directory_path() / da::fsPath(name));
+    std::error_code ec;
+    fs::remove_all(da::fsPath(dir), ec);
+    CHECK(fs::create_directories(da::fsPath(dir), ec));
+    CHECK(da::fsWriteText(dir + "/a.dam", "hello"));
+    CHECK(da::fsExists(dir + "/a.dam"));
+    CHECK(da::fsModTime(dir + "/a.dam") != 0);
+    CHECK(da::fsReadText(dir + "/a.dam").value_or("") == "hello");
+    CHECK(da::fsReadBinary(dir + "/a.dam").has_value());
+    CHECK(da::fsListDir(dir, ".dam") == std::vector<std::string>{"a.dam"});
+    const uint8_t px[3] = {1, 2, 3};
+    CHECK(da::writePng(dir + "/\xC5\x9F.png", 1, 1, 3, px));
+    CHECK(da::fsExists(dir + "/\xC5\x9F.png"));
+    // the settings folder of a user with such a name
+#ifdef _WIN32
+    const std::wstring old = _wgetenv(L"APPDATA") ? _wgetenv(L"APPDATA") : L"";
+    _wputenv_s(L"APPDATA", da::fsPath(dir).c_str());
+#else
+    const char* was = std::getenv("XDG_CONFIG_HOME");
+    const std::string old = was ? was : "";
+    setenv("XDG_CONFIG_HOME", dir.c_str(), 1);
+#endif
+    const std::string user = da::fsUserDir();
+#ifdef _WIN32
+    _wputenv_s(L"APPDATA", old.c_str());
+#else
+    if (was) setenv("XDG_CONFIG_HOME", old.c_str(), 1);
+    else unsetenv("XDG_CONFIG_HOME");
+#endif
+    CHECK(user == dir + "/sloparena");
+    CHECK(da::fsWriteText(user + "/client.cfg", "x"));
+    CHECK(da::fsExists(dir + "/sloparena/client.cfg"));
+    fs::remove_all(da::fsPath(dir), ec);
 }

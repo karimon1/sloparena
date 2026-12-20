@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <mutex>
 
+#include "core/fs.h"
+
 namespace da {
 namespace {
 LogLevel g_level = LogLevel::Info;
@@ -18,7 +20,7 @@ void logSetTag(const char* tag) { g_tag = tag; }
 void logSetFile(const std::string& path) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (g_file) fclose(g_file);
-    g_file = fopen(path.c_str(), "w");
+    g_file = fsOpen(path, "w");
 }
 
 void logWrite(LogLevel lvl, const char* fmt, ...) {

@@ -23,11 +23,37 @@ namespace {
 std::string g_root = ".";
 std::string g_exeDir = ".";
 
+// Environment variable holding a path.
+std::optional<fs::path> envPath(const char* name) {
+#ifdef _WIN32
+    const wchar_t* v = _wgetenv(std::wstring(name, name + std::char_traits<char>::length(name)).c_str());
+#else
+    const char* v = std::getenv(name);
+#endif
+    if (!v || !*v) return std::nullopt;
+    return fs::path(v);
+}
+
 bool looksLikeRoot(const fs::path& p) {
     std::error_code ec;
     return fs::exists(p / "shaders", ec) && fs::exists(p / "maps", ec);
 }
 }  // namespace
+
+fs::path fsPath(const std::string& utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
+
+std::string fsString(const fs::path& p) {
+    std::u8string s = p.u8string();
+    return std::string(s.begin(), s.end());
+}
+
+FILE* fsOpen(const std::string& path, const char* mode) {
+#ifdef _WIN32
+    return _wfopen(fsPath(path).c_str(), std::wstring(mode, mode + std::char_traits<char>::length(mode)).c_str());
+#else
+    return std::fopen(path.c_str(), mode);
+#endif
+}
 
 void fsInit(const char* argv0) {
     std::error_code ec;
@@ -40,17 +66,17 @@ void fsInit(const char* argv0) {
     fs::path exe = fs::read_symlink("/proc/self/exe", ec);
 #endif
     if (ec && argv0) exe = fs::absolute(argv0, ec);
-    g_exeDir = exe.parent_path().string();
+    g_exeDir = fsString(exe.parent_path());
 
     std::vector<fs::path> candidates;
-    if (const char* env = std::getenv("SLOPARENA_DATA")) candidates.emplace_back(env);
+    if (auto env = envPath("SLOPARENA_DATA")) candidates.push_back(*env);
     candidates.push_back(exe.parent_path());
     candidates.push_back(exe.parent_path().parent_path());
     candidates.push_back(exe.parent_path() / ".." / "share" / "sloparena");
     candidates.push_back(fs::current_path(ec));
     for (auto& c : candidates) {
         if (looksLikeRoot(c)) {
-            g_root = fs::weakly_canonical(c, ec).string();
+            g_root = fsString(fs::weakly_canonical(c, ec));
             LOGI("data root: %s", g_root.c_str());
             return;
         }
@@ -64,23 +90,20 @@ std::string fsDataPath(const std::string& rel) { return g_root + "/" + rel; }
 std::string fsExeDir() { return g_exeDir; }
 
 std::string fsUserDir() {
-    std::string base;
+    fs::path base = ".";
 #ifdef _WIN32
-    if (const char* a = std::getenv("APPDATA"); a && *a) base = a;
-    else base = ".";
+    if (auto a = envPath("APPDATA")) base = *a;
 #else
-    if (const char* x = std::getenv("XDG_CONFIG_HOME"); x && *x) base = x;
-    else if (const char* h = std::getenv("HOME")) base = std::string(h) + "/.config";
-    else base = ".";
+    if (auto x = envPath("XDG_CONFIG_HOME")) base = *x;
+    else if (auto h = envPath("HOME")) base = *h / ".config";
 #endif
-    std::string dir = base + "/sloparena";
     std::error_code ec;
-    fs::create_directories(dir, ec);
-    return dir;
+    fs::create_directories(base / "sloparena", ec);
+    return fsString(base) + "/sloparena";
 }
 
 std::optional<std::string> fsReadText(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
+    std::ifstream f(fsPath(path), std::ios::binary);
     if (!f) return std::nullopt;
     std::ostringstream ss;
     ss << f.rdbuf();
@@ -88,13 +111,13 @@ std::optional<std::string> fsReadText(const std::string& path) {
 }
 
 std::optional<std::vector<uint8_t>> fsReadBinary(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
+    std::ifstream f(fsPath(path), std::ios::binary);
     if (!f) return std::nullopt;
     return std::vector<uint8_t>((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
 }
 
 bool fsWriteText(const std::string& path, const std::string& text) {
-    std::ofstream f(path, std::ios::binary);
+    std::ofstream f(fsPath(path), std::ios::binary);
     if (!f) return false;
     f << text;
     return (bool)f;
@@ -102,21 +125,21 @@ bool fsWriteText(const std::string& path, const std::string& text) {
 
 int64_t fsModTime(const std::string& path) {
     std::error_code ec;
-    auto t = fs::last_write_time(path, ec);
+    auto t = fs::last_write_time(fsPath(path), ec);
     if (ec) return 0;
     return (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count();
 }
 
 bool fsExists(const std::string& path) {
     std::error_code ec;
-    return fs::exists(path, ec);
+    return fs::exists(fsPath(path), ec);
 }
 
 std::vector<std::string> fsListDir(const std::string& dir, const std::string& ext) {
     std::vector<std::string> out;
     std::error_code ec;
-    for (auto& e : fs::directory_iterator(dir, ec)) {
-        if (e.is_regular_file() && e.path().extension() == ext) out.push_back(e.path().filename().string());
+    for (auto& e : fs::directory_iterator(fsPath(dir), ec)) {
+        if (e.is_regular_file() && e.path().extension() == ext) out.push_back(fsString(e.path().filename()));
     }
     std::sort(out.begin(), out.end());
     return out;

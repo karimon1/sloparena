@@ -59,7 +59,9 @@ jobs:
 
       - name: Smoke-test the packaged server
         run: |
-          cd SLOPARENA-windows-x64
+          # a folder name outside the Windows code page must work too
+          cp -r SLOPARENA-windows-x64 "Yeni klasör ış"
+          cd "Yeni klasör ış"
           ./sloparena_server.exe --sv_port=27990 --sv_bots=1 > ../server.log 2>&1 &
           sleep 8
           kill $! || true
