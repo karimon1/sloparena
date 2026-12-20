@@ -74,6 +74,7 @@ bool Server::start(const ServerConfig& cfg, std::string& error) {
     rules.timeLimitSec = cfg_.timeLimitSec;
     rules.fragLimit = cfg_.fragLimit;
     rules.autoHop = cfg_.autoHop;
+    rules.sandbox = cfg_.sandbox;
     world_->setRules(rules);
     nav_.build(*map, world_->moveParams());
     bots_.clear();
@@ -248,6 +249,11 @@ void Server::onReceive(ENetPeer* peer, const uint8_t* data, size_t len, int /*ch
                 world_->restartMatch();
             } else if ((*cmd == ClientCommand::Pause || *cmd == ClientCommand::Unpause) && cfg_.allowPause) {
                 paused_ = *cmd == ClientCommand::Pause;
+            } else if (cfg_.sandbox && c->playerId >= 0) {
+                if (*cmd == ClientCommand::ClearBots) while (!bots_.empty()) removeBot();
+                else if (world_->playerCount(true) >= cfg_.maxPlayers) broadcastChat("THE ROOM IS FULL");
+                else if (*cmd == ClientCommand::AddFighter) addBot(cfg_.botSkill);
+                else if (*cmd == ClientCommand::AddTarget) addTarget(c->playerId);
             }
             break;
         }
@@ -435,6 +441,7 @@ void Server::sendSnapshots() {
         np.yaw = p.yaw;
         np.pitch = p.pitch;
         np.throwMs = p.throwMs;
+        np.reload = p.reloadMs / (float)std::max(1, weaponDef(p.weapon).reloadMs);
         base.players.push_back(np);
     }
     for (const Projectile& pr : world_->projectiles()) base.projectiles.push_back({pr.id, pr.owner, pr.pos, pr.vel, pr.grenade});
@@ -456,8 +463,9 @@ void Server::sendSnapshots() {
         for (int w = 0; w < WP_COUNT; ++w) {
             if (p.hasWeapon[w]) m.weaponMask |= (uint8_t)(1 << w);
             m.ammo[w] = (uint16_t)std::max(0, p.ammo[w]);
+            m.mag[w] = (uint8_t)std::clamp(p.mag[w], 0, 255);
         }
-        m.grenades = (uint8_t)p.grenades;
+        m.reloadMs = (uint16_t)p.reloadMs;
         m.selfAlive = p.alive;
         m.selfSpawnCount = p.spawnCount;
         m.respawnMs = (uint16_t)std::min(p.respawnMs, 60000);
@@ -487,7 +495,7 @@ void Server::broadcastChat(const std::string& text) {
 }
 
 void Server::ensureBotCount() {
-    if (!world_) return;
+    if (!world_ || cfg_.sandbox) return;
     int desired = std::max(0, std::min(cfg_.bots, cfg_.maxPlayers - humanCount()));
     while ((int)bots_.size() > desired) removeBot();
     while ((int)bots_.size() < desired) {
@@ -502,6 +510,28 @@ void Server::addBot(int skill) {
     if (id < 0) return;
     bots_.push_back(std::make_unique<Bot>(id, skill, randomToken()));
     LOGI("bot '%s' (skill %d %s) joined as %d", world_->players()[id].name.c_str(), skill, botSkillName(skill), id);
+}
+
+void Server::addTarget(int playerId) {
+    const Player& me = world_->players()[playerId];
+    if (!me.alive) return;
+    const CollisionWorld& col = world_->collision();
+    Vec3 dir = anglesToForward(me.yaw, me.pitch);
+    Vec3 look = col.traceRay(me.eye(), me.eye() + dir * 1200.0f, MASK_SHOT).endpos - dir * 20.0f;
+    // carry a player-sized box there from the player, then down: it can never end up inside a wall
+    Vec3 from = me.pm.origin + Vec3{0, 4, 0};
+    Vec3 over = col.trace(from, {look.x, std::max(from.y, look.y), look.z}, kPlayerMins, kPlayerMaxs, MASK_PLAYER).endpos;
+    Vec3 at = col.trace(over, over - Vec3{0, 4000, 0}, kPlayerMins, kPlayerMaxs, MASK_PLAYER).endpos;
+    if (length(at - me.pm.origin) < 70.0f) {
+        broadcastChat("LOOK AT A SPOT FURTHER AWAY TO PLACE A TARGET");
+        return;
+    }
+    size_t before = bots_.size();
+    addBot(1);
+    if (bots_.size() == before) return;
+    bots_.back()->setTarget();
+    Vec3 back = me.pm.origin - at;
+    world_->placePlayer(bots_.back()->playerId(), at, std::atan2(back.z, back.x) * kRad2Deg);
 }
 
 void Server::removeBot() {

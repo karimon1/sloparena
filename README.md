@@ -25,8 +25,8 @@ the banner and the four weapon shots afterwards.
 
 ## Quick start
 
-Version 1.4.0 adds hand grenades. Multiplayer now uses protocol version 6: 1.4.0 and 1.3.0 (or
-older) cannot play together in either direction, so all players and servers must update.
+Version 1.5.0 adds magazines and reloading, a test room and easier beginner bots. Multiplayer now
+uses protocol version 7: 1.5.0 and 1.4.0 (or older) cannot play together in either direction, so all players and servers must update.
 
 ```sh
 ./run_game.sh        # builds on first run, then launches the client
@@ -53,13 +53,13 @@ Requirements and installation steps for other distributions are in
 | Input | Action |
 |---|---|
 | Mouse | look |
-| Xbox controller | left stick move, right stick look, A jump, B crouch, RT fire, LT aim, X grenade, bumpers change weapon, Start menu |
+| Xbox controller | left stick move, right stick look, A jump, B crouch, RT fire, LT aim, X reload, bumpers change weapon, Start menu |
 | W A S D | move |
 | Space | jump. Hold to bunny-hop: speed is kept on landing |
 | Left Ctrl | crouch |
 | Mouse1 / Mouse2 | fire / aim (red dot on DROPOUT, scope on SIGNOFF) |
-| G | grenade: tap to throw, or hold to keep the arm raised and let go to throw |
-| 1 2 3 4 5 | select a weapon |
+| R | reload (an empty magazine reloads by itself) |
+| 1 2 3 4 5 6 | select a weapon; 6 is the grenade |
 | Wheel up / down | previous / next carried weapon, wrapping around; missing weapons are skipped |
 | Q | next carried weapon |
 | Tab | roster (scoreboard) |
@@ -75,27 +75,30 @@ half self-damage).
 
 **Weapons.** Damage is for body hits. Player health is 100.
 
-| Weapon | Role | Damage | Headshot | Rate |
-|---|---|---|---|---|
-| **DROPOUT** | red-dot carbine, your starting weapon | 15 | x2 | 600 RPM |
-| **BLACKOUT** | splash mortar with knockback | 100 direct / splash | - | 75 RPM |
-| **SIGNOFF** | scoped bolt-action sniper rifle | 80 | x2.5 (200) | 46 RPM |
-| **HARDLINE** | heavy automatic rifle, accurate at mid range | 21 | x2 | 600 RPM |
-| **CROSSTALK** | compact automatic for close range | 15 | x2 | 800 RPM |
+| Weapon | Role | Damage | Headshot | Rate | Magazine | Reload |
+|---|---|---|---|---|---|---|
+| **DROPOUT** | red-dot carbine, your starting weapon | 24 | x2.5 | 600 RPM | 25 | 1.6 s |
+| **BLACKOUT** | splash mortar with knockback | 120 direct, 100 splash | - | 75 RPM | 4 | 2.2 s |
+| **SIGNOFF** | scoped bolt-action sniper rifle | 95 | x2.5 | 50 RPM | 5 | 2.5 s |
+| **HARDLINE** | heavy automatic rifle, accurate at mid range | 32 | x2.5 | 600 RPM | 30 | 2.0 s |
+| **CROSSTALK** | compact automatic for close range | 20 | x2 | 800 RPM | 32 | 1.7 s |
+
+The automatics drop a full-health player in 4-5 body hits. Changing weapons cancels a reload; rounds
+left in the magazine are never lost.
 
 Hold Mouse2 (or Xbox LT) with DROPOUT for about 2.2x magnification through its red dot, or with
 SIGNOFF for a 4.5x scope. Shots go exactly where the dot or reticle points once the sight is up
 (under 0.2 s); from the hip both weapons spread, SIGNOFF heavily. Look sensitivity scales with the
 magnification.
 
-**Grenades.** You spawn with two and can carry four; grenade pickups give two. They bounce, roll and
+**Grenades.** The grenade is a weapon: select it with 6, the wheel or Q, then click to throw, or hold
+Mouse1 to keep the arm raised and let go to throw. Selecting another weapon first cancels it. You spawn with two and can carry four; grenade pickups give two. They bounce, roll and
 explode 1.9 s after leaving the hand: up to 130 damage, fading to nothing at 220 units, and walls
-block it. Everyone sees the thrower raise an arm and swing it. You cannot shoot or aim while
-throwing.
+block it. Everyone sees the thrower raise an arm and swing it.
 
 **Headshots.** The server tests a separate head volume. A SIGNOFF headshot kills a full-health
 player even through 100 armor. Headshots have their own gold hit marker, sound and kill-feed tag.
-Armor takes half of all damage until it runs out.
+Armor takes 35% of all damage until it runs out.
 
 Open **Settings → Controls** and click or select a binding to capture a key, mouse button or
 wheel direction. A wheel direction bound there does only that and stops cycling weapons. The new assignment is saved as soon as it is captured; Escape cancels, and
@@ -107,11 +110,15 @@ and ammo.
 ### Single player
 In MENU → SINGLE PLAYER you choose:
 - 1–7 bots
-- difficulty, from INTERN to OWNER
+- difficulty, from INTERN to THE NETWORK
 - time limit, frag limit and arena
 
 The match runs on an in-process authoritative server over the loopback interface, so it uses the
 same code paths as online play. Esc pauses and the pause menu can restart the match.
+
+**Test room.** MENU → SINGLE PLAYER → TEST ROOM opens a range where you carry every weapon with endless
+ammunition (magazines still have to be changed). F5 places a target where you look, F6 adds a bot that
+fights back, F7 removes them all. The damage, hits and time to kill are shown on screen.
 
 ### Multiplayer
 - **Server browser.** Finds LAN servers by UDP broadcast and queries your favorites directly

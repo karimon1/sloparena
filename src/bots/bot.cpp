@@ -15,41 +15,59 @@ const char* botName(int index) {
 
 namespace {
 struct SkillParams {
-    int reactionMs;
-    float turnSpeed;   // degrees per tick
-    float aimError;    // degrees
-    float fov;         // degrees (half-angle)
-    float leadSkill;   // 0..1 projectile leading accuracy
+    int reactionMs;             // from seeing an enemy to the first shot
+    float turnSpeed;            // degrees per tick, at most
+    float aimError;             // degrees, once settled on the target
+    float settleSec;            // the first shots are wild; the error shrinks this fast
+    float fov;                  // degrees (half-angle)
+    float leadSkill;            // 0..1 projectile leading accuracy
+    int burstMin, burstMax;     // ms on the trigger...
+    int pauseMin, pauseMax;     // ...and off it
+    float strafe;               // share of the time spent sidestepping in a fight
 };
 
 SkillParams skillParams(int s) {
     switch (s) {
-        case 1: return {650, 4.0f, 9.0f, 55.0f, 0.2f};
-        case 2: return {480, 6.0f, 6.0f, 65.0f, 0.45f};
-        case 3: return {330, 9.0f, 3.8f, 75.0f, 0.7f};
-        case 4: return {220, 13.0f, 2.2f, 85.0f, 0.85f};
-        default: return {130, 20.0f, 1.0f, 95.0f, 1.0f};
+        case 1: return {1200, 3.0f, 14.5f, 1.8f, 50.0f, 0.1f, 180, 350, 1000, 1900, 0.35f};
+        case 2: return {700, 4.5f, 9.0f, 1.3f, 62.0f, 0.4f, 250, 480, 600, 1150, 0.6f};
+        case 3: return {430, 7.0f, 6.0f, 1.0f, 75.0f, 0.7f, 300, 600, 320, 650, 0.8f};
+        case 4: return {270, 11.0f, 3.4f, 0.7f, 85.0f, 0.85f, 450, 900, 160, 360, 0.95f};
+        default: return {150, 18.0f, 1.5f, 0.35f, 95.0f, 1.0f, 900, 1600, 50, 140, 1.0f};
     }
 }
 
 float approachAngle(float cur, float target, float maxStep) {
     float d = angleNormalize180(target - cur);
-    d = clampf(d, -maxStep, maxStep);
+    float step = std::min(maxStep, 0.4f + std::fabs(d) * 0.35f);  // eases into the target
+    d = clampf(d, -step, step);
     return angleNormalize180(cur + d);
 }
 }  // namespace
 
 Bot::Bot(int playerId, int skill, uint64_t seed) : id_(playerId), skill_(std::clamp(skill, 1, 5)), rng_(seed) {}
 
-int Bot::chooseWeapon(const Player& self, float dist) const {
-    if (self.hasWeapon[WP_CUTTER] && self.ammo[WP_CUTTER] > 0 && dist < 260) return WP_CUTTER;
-    if (self.hasWeapon[WP_STATIC_RIFLE] && self.ammo[WP_STATIC_RIFLE] > 0 && dist >= 260 && dist < 720) return WP_STATIC_RIFLE;
-    if (self.hasWeapon[WP_SNIPER] && self.ammo[WP_SNIPER] > 0 && dist > 550) return WP_SNIPER;
-    if (self.hasWeapon[WP_LAUNCHER] && self.ammo[WP_LAUNCHER] > 0 && dist > 140 && dist < 900) return WP_LAUNCHER;
-    if (self.ammo[WP_NOISE] > 0) return WP_NOISE;
-    if (self.hasWeapon[WP_SNIPER] && self.ammo[WP_SNIPER] > 0) return WP_SNIPER;
-    if (self.hasWeapon[WP_LAUNCHER] && self.ammo[WP_LAUNCHER] > 0) return WP_LAUNCHER;
-    return WP_NOISE;
+int Bot::chooseWeapon(const Player& self, float dist, uint32_t now) {
+    // changing weapons takes time and throws a reload away, so a choice is kept for a moment
+    const bool usable = weapon_ != WP_GRENADE && self.hasWeapon[weapon_] && self.ammo[weapon_] > 0;
+    if (usable && (self.reloadMs > 0 || now < nextWeaponMs_)) return weapon_;
+    auto has = [&](int w) { return self.hasWeapon[w] && self.ammo[w] > 0; };
+    int pick = WP_NOISE;
+    if (has(WP_CUTTER) && dist < 260) pick = WP_CUTTER;
+    else if (has(WP_STATIC_RIFLE) && dist < 720) pick = WP_STATIC_RIFLE;
+    else if (has(WP_SNIPER) && dist > 550) pick = WP_SNIPER;
+    else if (has(WP_LAUNCHER) && dist > 140 && dist < 900) pick = WP_LAUNCHER;
+    else if (!has(WP_NOISE)) for (int w : {WP_STATIC_RIFLE, WP_CUTTER, WP_SNIPER, WP_LAUNCHER}) if (has(w)) { pick = w; break; }
+    if (pick != weapon_) nextWeaponMs_ = now + 1500;
+    return weapon_ = pick;
+}
+
+bool Bot::canStep(const GameWorld& world, const Player& self, const Vec3& dir) const {
+    const CollisionWorld& col = world.collision();
+    Vec3 from = self.pm.origin + Vec3{0, 20, 0}, to = from + dir * 56.0f;  // over steps
+    if (col.trace(from, to, {-12, 0, -12}, {12, 30, 12}, MASK_PLAYER).fraction < 0.7f) return false;
+    TraceResult floor = col.traceRay(to, to - Vec3{0, 110, 0}, MASK_PLAYER);
+    if (!floor.hit()) return false;
+    return !(col.boxContents(floor.endpos + Vec3{-8, -10, -8}, floor.endpos + Vec3{8, 20, 8}) & CONTENTS_SLUDGE);
 }
 
 namespace {
@@ -70,7 +88,7 @@ float throwPitch(const Vec3& from, const Vec3& to, float& miss) {
 // Grenades go to where an enemy was last seen, mostly to flush one out of cover.
 bool Bot::planThrow(const GameWorld& world, const Player& self, bool visible) {
     uint32_t now = world.timeMs();
-    if (skill_ < 2 || self.grenades <= 0 || self.throwMs > 0 || target_.id < 0 || now < nextThrowMs_) return false;
+    if (skill_ < 2 || throwing_ || self.ammo[WP_GRENADE] <= 0 || target_.id < 0 || now < nextThrowMs_) return false;
     float dist = length(target_.lastSeenPos - self.pm.origin);
     if (dist < kGrenadeSplashRadius * 1.3f || dist > 900.0f || now - target_.lastSeenMs > 1800) return false;
     nextThrowMs_ = now + 700;
@@ -112,6 +130,8 @@ void Bot::updateTarget(const GameWorld& world, const Player& self) {
         if (best != target_.id) {
             target_.id = best;
             target_.seenSinceMs = now;
+        } else if (now - target_.lastSeenMs > 500) {
+            target_.seenSinceMs = now;  // came back into view: has to react again
         }
         target_.lastSeenPos = world.players()[best].pm.origin;
         target_.lastSeenMs = now;
@@ -132,7 +152,7 @@ void Bot::chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& 
         if (!it.available) continue;
         float want = 0;
         switch (it.type) {
-            case IT_HEALTH: want = self.health < 100 ? (110 - self.health) * 1.2f : 0; break;
+            case IT_HEALTH: want = self.health < 100 ? (110 - self.health) * (self.health < 40 ? 2.2f : 1.2f) : 0; break;
             case IT_MEGA: want = self.health < 200 ? 140 : 0; break;
             case IT_ARMOR: want = self.armor < 150 ? 110 : 0; break;
             case IT_SHARD: want = self.armor < 100 ? 20 : 0; break;
@@ -143,7 +163,7 @@ void Bot::chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& 
             case IT_AMMO_NOISE: want = self.ammo[WP_NOISE] < 80 ? 30 : 0; break;
             case IT_STATIC_RIFLE: want = !self.hasWeapon[WP_STATIC_RIFLE] ? 135 : (self.ammo[WP_STATIC_RIFLE] < 45 ? 38 : 0); break;
             case IT_SHORTWAVE_CARBINE: want = !self.hasWeapon[WP_CUTTER] ? 140 : (self.ammo[WP_CUTTER] < 55 ? 40 : 0); break;
-            case IT_GRENADES: want = self.grenades < kGrenadeStart ? 45 : 0; break;
+            case IT_GRENADES: want = self.ammo[WP_GRENADE] < weaponDef(WP_GRENADE).startAmmo ? 45 : 0; break;
             case IT_AMMO_STATIC: want = self.hasWeapon[WP_STATIC_RIFLE] && self.ammo[WP_STATIC_RIFLE] < 100 ? 42 : 0; break;
             case IT_AMMO_SHORTWAVE: want = self.hasWeapon[WP_CUTTER] && self.ammo[WP_CUTTER] < 120 ? 42 : 0; break;
         }
@@ -160,12 +180,16 @@ void Bot::chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& 
         if (n >= 0 && bestScore < 60) bestNode = n;
     }
     if (bestNode < 0) bestNode = nav.randomNode(rng_.nextU32());
-    int start = nav.nearestNode(pos, 200.0f);
-    goalNode_ = bestNode;
+    setPath(world, nav, self, bestNode);
+}
+
+void Bot::setPath(const GameWorld& world, const NavGraph& nav, const Player& self, int node) {
+    int start = nav.nearestNode(self.pm.origin, 200.0f);
+    goalNode_ = node;
     goalSetMs_ = world.timeMs();
     lastProgressMs_ = world.timeMs();
     bestGoalDist_ = 1e9f;
-    path_ = nav.findPath(start, bestNode);
+    path_ = nav.findPath(start, node);
     pathIdx_ = 0;
     if (path_.empty()) goalNode_ = -1;
 }
@@ -222,33 +246,47 @@ UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
         aimPitch_ = 0;
         goalNode_ = -1;
         target_ = Target{};
+        weapon_ = self.weapon;
+        throwing_ = sawTarget_ = fleeing_ = false;
         nextThrowMs_ = now + (uint32_t)rng_.range(1500, 6000);
     }
+    cmd.yaw = aimYaw_;
     if (!self.alive) {
         // press attack to respawn after the delay
-        cmd.yaw = aimYaw_;
         if (self.respawnMs > kRespawnDelayMs + 300 && (now / 100) % 2 == 0) cmd.buttons = BTN_ATTACK;
         return cmd;
     }
-    if (nav.empty()) {
-        cmd.yaw = aimYaw_;
-        return cmd;
-    }
+    if (still_ || nav.empty()) return cmd;
 
     updateTarget(world, self);
+    const bool visible = target_.id >= 0 && now - target_.lastSeenMs < 200;
+    const bool hurt = self.lastHurtMs > 0 && now - self.lastHurtMs < 1500 && self.lastAttacker >= 0 &&
+                      world.players()[self.lastAttacker].alive;
+
+    // badly wounded: break off and fetch health; lost sight of someone: go and look
+    if (self.health >= 60) fleeing_ = false;
+    if (skill_ >= 2 && self.health < 35 && !fleeing_) {
+        fleeing_ = true;
+        goalNode_ = -1;
+    } else if (sawTarget_ && !visible && target_.id >= 0 && skill_ >= 2 && self.health > 50) {
+        int n = nav.nearestNode(target_.lastSeenPos, 160.0f);
+        if (n >= 0) setPath(world, nav, self, n);
+    }
+    sawTarget_ = visible;
+
     bool wantJump = false;
     Vec3 moveDir = followPath(world, nav, self, wantJump);
 
     float desiredYaw = aimYaw_, desiredPitch = 0;
     bool engage = false;
     float targetDist = 0;
-    if (target_.id >= 0 && now - target_.lastSeenMs < 200) {
+    if (visible) {
         const Player& t = world.players()[target_.id];
         Vec3 eye = self.eye();
         targetDist = length(t.pm.origin - self.pm.origin);
-        int w = chooseWeapon(self, targetDist);
+        int w = chooseWeapon(self, targetDist, now);
         cmd.weapon = (uint8_t)w;
-        Vec3 aimPoint = t.pm.origin + Vec3{0, 36, 0};
+        Vec3 aimPoint = t.pm.origin + Vec3{0, (t.pm.flags & PMF_CROUCHED) ? 22.0f : (skill_ >= 5 ? 42.0f : 34.0f), 0};
         if (w == WP_LAUNCHER) {
             // lead the target and aim at the feet for splash
             float tt = length(aimPoint - eye) / kRocketSpeed;
@@ -261,38 +299,67 @@ UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
         desiredPitch = std::atan2(d.y, std::sqrt(d.x * d.x + d.z * d.z)) * kRad2Deg;
         engage = now - target_.seenSinceMs >= (uint32_t)sp.reactionMs;
 
-        // combat movement: strafe around the target, keep weapon-appropriate distance
+        // combat movement: sidestep in phases, keep weapon-appropriate distance, mind walls and ledges
         if (now >= nextStrafeFlipMs_) {
-            strafeDir_ = rng_.uniform() < 0.5f ? -1 : 1;
+            strafeDir_ = rng_.uniform() > sp.strafe ? 0 : (rng_.uniform() < 0.5f ? -1 : 1);
             nextStrafeFlipMs_ = now + (uint32_t)rng_.range(400, 1400);
         }
         Vec3 toT = normalize(Vec3{d.x, 0, d.z});
-        Vec3 side = Vec3{-toT.z, 0, toT.x} * (float)strafeDir_;
+        Vec3 across{-toT.z, 0, toT.x};
+        if (strafeDir_ != 0 && !canStep(world, self, across * (float)strafeDir_)) {
+            strafeDir_ = canStep(world, self, across * (float)-strafeDir_) ? -strafeDir_ : 0;
+            nextStrafeFlipMs_ = now + 600;
+        }
         float pref = w == WP_SNIPER ? 700 : (w == WP_LAUNCHER ? 350 : (w == WP_STATIC_RIFLE ? 470 : 220));
-        Vec3 radial = toT * (targetDist > pref + 100 ? 1.0f : (targetDist < pref - 100 ? -1.0f : 0.0f));
-        Vec3 combat = normalize(side + radial);
-        // blend with path direction so bots still collect items mid-fight
-        moveDir = lengthSq(moveDir) > 0 ? normalize(combat * 0.7f + moveDir * 0.3f) : combat;
+        if (skill_ >= 2 && self.reloadMs > 0) pref += 250;  // give ground while the gun is open
+        float radial = targetDist > pref + 100 ? 1.0f : (targetDist < pref - 100 ? -1.0f : 0.0f);
+        if (radial != 0 && !canStep(world, self, toT * radial)) radial = 0;
+        Vec3 combat = across * (float)strafeDir_ + toT * radial;
+        // blend with path direction so bots still collect items mid-fight, and run when wounded
+        float follow = fleeing_ ? 0.85f : (lengthSq(combat) > 0 ? 0.3f : (skill_ >= 2 ? 0.4f : 0.0f));
+        if (lengthSq(combat) > 0) combat = normalize(combat);
+        moveDir = combat * (1.0f - follow) + moveDir * follow;
+        if (lengthSq(moveDir) > 0.01f) moveDir = normalize(moveDir);
+        else moveDir = {};
         if (skill_ >= 3 && now >= nextJumpMs_) {
             wantJump = true;
-            nextJumpMs_ = now + (uint32_t)rng_.range(700, 2200) / (uint32_t)(skill_ - 1);
+            nextJumpMs_ = now + (uint32_t)rng_.range(900, 2600) / (uint32_t)(skill_ - 2);
         }
     } else {
-        // look where we're going
+        // look where we're going, or at whoever is shooting at us
         if (lengthSq(moveDir) > 0) desiredYaw = std::atan2(moveDir.z, moveDir.x) * kRad2Deg;
+        if (hurt && now - self.lastHurtMs > (uint32_t)sp.reactionMs / 2) {
+            Vec3 d = world.players()[self.lastAttacker].pm.origin - self.pm.origin;
+            desiredYaw = std::atan2(d.z, d.x) * kRad2Deg;
+        }
         desiredPitch = 0;
-        cmd.weapon = (uint8_t)chooseWeapon(self, 400);
+        cmd.weapon = (uint8_t)chooseWeapon(self, 400, now);
+        // a quiet moment: top up the magazine
+        if (self.weapon == cmd.weapon && self.mag[self.weapon] < weaponDef(self.weapon).magSize * (skill_ >= 3 ? 0.75f : 0.4f))
+            cmd.buttons |= BTN_RELOAD;
         // skilled bots bunny-hop on open routes
         if (skill_ >= 4 && (self.pm.flags & PMF_ON_GROUND) && length(self.pm.velocity) > 250) wantJump = true;
     }
 
-    if (planThrow(world, self, target_.id >= 0 && now - target_.lastSeenMs < 200)) cmd.buttons |= BTN_GRENADE;
-    if (self.throwMs > 0 || (cmd.buttons & BTN_GRENADE)) {
+    if (planThrow(world, self, visible)) {
+        throwing_ = true;
+        armUp_ = false;
+        throwStartMs_ = now;
+    }
+    if (throwing_) {
         Vec3 d = throwAt_ - self.eye();
         float miss = 0;
         desiredYaw = std::atan2(d.z, d.x) * kRad2Deg;
         desiredPitch = throwPitch(self.eye(), throwAt_, miss);
         engage = false;
+        cmd.weapon = WP_GRENADE;
+        cmd.buttons &= ~BTN_RELOAD;
+        if (self.throwMs >= kThrowRaiseMs) armUp_ = true;
+        const bool onTarget = std::fabs(angleNormalize180(desiredYaw - aimYaw_)) < 4.0f && std::fabs(desiredPitch - aimPitch_) < 4.0f;
+        if (self.weapon == WP_GRENADE && !(armUp_ && onTarget)) cmd.buttons |= BTN_ATTACK;  // hold until lined up
+        // done once the arm is down again, or when it takes too long
+        if ((armUp_ && self.throwMs <= 0) || self.ammo[WP_GRENADE] <= 0 || now - throwStartMs_ > 3000) throwing_ = false;
+        if (!throwing_) cmd.buttons &= ~BTN_ATTACK;
     }
     // get away from a live grenade; beginners do not notice
     if (skill_ >= 2) {
@@ -305,24 +372,39 @@ UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
         }
     }
 
-    // aim error wanders slowly; it shrinks with skill
+    // The miss slides from one random offset to the next. It starts large and settles the longer the
+    // target stays in view; a fast-moving target or running oneself keeps it larger.
     if (now >= nextAimErrMs_) {
-        aimErrYaw_ = rng_.range(-sp.aimError, sp.aimError);
-        aimErrPitch_ = rng_.range(-sp.aimError, sp.aimError) * 0.6f;
+        float seen = visible ? (now - target_.seenSinceMs) / 1000.0f : 0.0f;
+        float size = sp.aimError * (1.0f + 1.1f * std::exp(-seen / sp.settleSec));
+        if (visible) size *= 0.8f + 0.4f * std::min(1.0f, length(world.players()[target_.id].pm.velocity) / 320.0f);
+        errGoalYaw_ = rng_.range(-size, size);
+        errGoalPitch_ = rng_.range(-size, size) * 0.6f;
         nextAimErrMs_ = now + (uint32_t)rng_.range(250, 600);
     }
-    aimYaw_ = approachAngle(aimYaw_, desiredYaw + (engage ? aimErrYaw_ : 0), sp.turnSpeed);
-    aimPitch_ = clampf(approachAngle(aimPitch_, desiredPitch + (engage ? aimErrPitch_ : 0), sp.turnSpeed), -85, 85);
+    aimErrYaw_ += (errGoalYaw_ - aimErrYaw_) * 0.12f;
+    aimErrPitch_ += (errGoalPitch_ - aimErrPitch_) * 0.12f;
+    const bool offset = visible && !throwing_;
+    aimYaw_ = approachAngle(aimYaw_, desiredYaw + (offset ? aimErrYaw_ : 0), sp.turnSpeed);
+    aimPitch_ = clampf(approachAngle(aimPitch_, desiredPitch + (offset ? aimErrPitch_ : 0), sp.turnSpeed), -85, 85);
     cmd.yaw = aimYaw_;
     cmd.pitch = aimPitch_;
 
     // raise the optic early enough that it has settled before the first shot
-    if (target_.id >= 0 && targetDist > 350 && weaponHasOptic(cmd.weapon)) cmd.buttons |= BTN_AIM;
+    if (visible && !throwing_ && targetDist > 350 && weaponHasOptic(cmd.weapon)) cmd.buttons |= BTN_AIM;
 
     if (engage) {
+        if (now >= nextBurstMs_) {
+            burstEndMs_ = now + (uint32_t)rng_.range((float)sp.burstMin, (float)sp.burstMax);
+            nextBurstMs_ = burstEndMs_ + (uint32_t)rng_.range((float)sp.pauseMin, (float)sp.pauseMax);
+        }
+        // the easy ones do not gang up on a person who is already being shot at
+        const Player& t = world.players()[target_.id];
+        const bool taken = skill_ <= 2 && !t.isBot && t.lastAttacker >= 0 && t.lastAttacker != id_ && t.lastHurtMs > 0 &&
+                           now - t.lastHurtMs < (skill_ == 1 ? 1800u : 900u);
         float err = std::fabs(angleNormalize180(desiredYaw - aimYaw_)) + std::fabs(desiredPitch - aimPitch_);
         float tol = cmd.weapon == WP_SNIPER ? 1.5f : (cmd.weapon == WP_LAUNCHER ? 6.0f : ((cmd.weapon == WP_STATIC_RIFLE || cmd.weapon == WP_CUTTER) ? 5.0f : 8.0f));
-        if (err < tol + sp.aimError) cmd.buttons |= BTN_ATTACK;
+        if (err < tol + sp.aimError && now < burstEndMs_ && !taken) cmd.buttons |= BTN_ATTACK;
         // don't mortar point blank
         if (cmd.weapon == WP_LAUNCHER && targetDist < 110) cmd.buttons &= ~BTN_ATTACK;
     }

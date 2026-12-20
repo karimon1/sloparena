@@ -56,7 +56,7 @@ private:
     void updateMouseCapture();
 
     // sessions
-    void startSinglePlayer();
+    void startSinglePlayer(bool testRoom = false);
     void startHost();
     void joinAddress(const std::string& addr);
     void beginConnect(const std::string& host, uint16_t port);
@@ -95,6 +95,7 @@ private:
     SDL_GLContext gl_ = nullptr;
     SDL_Gamepad* gamepad_ = nullptr;
     int winW_ = 1280, winH_ = 720;
+    bool testRoom_ = false;
     bool running_ = true;
     bool focused_ = true;
 

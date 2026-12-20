@@ -29,6 +29,11 @@ public:
              const Vec2& tc = {1, 1});
     void quad(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d);  // CCW from the front
     void box(const Vec3& mn, const Vec3& mx);
+    // Box with cut edges. The cuts are brighter by `wear`, like worn metal catching the light.
+    void bevelBox(const Vec3& mn, const Vec3& mx, float bevel, float wear = 1.0f);
+    // Averages the normals of touching faces that meet at less than `creaseDeg`, so curved surfaces
+    // shade smoothly while real edges stay sharp.
+    void smooth(float creaseDeg);
     void cylinder(const Vec3& base, float radius, float height, int segments, bool caps = true, float topRadius = -1);
     void sphere(const Vec3& center, float radius, int rings, int segments);
     // Cylinder along +X (for barrels/lenses).

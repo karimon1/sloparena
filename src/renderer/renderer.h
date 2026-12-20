@@ -59,6 +59,8 @@ struct ViewModelState {
     float ads = 0;    // 0 hip .. 1 aimed
     float bolt = 0;   // bolt travel 0..1 (SIGNOFF)
     float throwMs = 0;  // grenade throw in progress
+    float reload = 0;   // reload progress 0..1
+    int grenades = 0;   // carried
 };
 
 struct SceneView {
@@ -116,7 +118,7 @@ private:
     void drawPlayer(Shader& s, const RenderPlayer& p, float time);
     void drawShadows(const SceneView& v);
     void drawViewModel(const SceneView& v);
-    void drawThrowingArm(Shader& s, const SceneView& v, const Camera& c, const Vec3& light);
+    void drawGrenadeHand(Shader& s, const SceneView& v, const Camera& c, const Vec3& light);
     Vec3 styles_{1, 1, 1};
     VertexBuffer shadowVb_;
     float builtSubdivision_ = 0;

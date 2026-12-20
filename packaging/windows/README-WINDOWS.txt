@@ -7,7 +7,7 @@ PLAY
   click "More info" -> "Run anyway".
 
 PLAY WITH A FRIEND (Linux or Windows - they can play together)
-  Everyone needs the same version: 1.4.0 cannot join 1.3.0 or older games.
+  Everyone needs the same version: 1.5.0 cannot join 1.4.0 or older games.
   Joining:  MULTIPLAYER -> JOIN BY ADDRESS -> type the host IP, e.g. 203.0.113.7:27960
   Hosting:  MULTIPLAYER -> HOST A SERVER -> START BROADCAST
             Allow sloparena_server.exe through Windows Firewall when asked.
@@ -19,7 +19,7 @@ DEDICATED SERVER
 
 CONTROLS
   Mouse look, WASD move, Space jump (hold to bunny-hop), Left Ctrl crouch,
-  Mouse1 fire, Mouse2 aim / scope, G grenade, 1-5, Q or wheel weapons, Tab scores, T chat, Esc menu,
+  Mouse1 fire, Mouse2 aim / scope, R reload, 1-6, Q or wheel weapons, Tab scores, T chat, Esc menu,
   F11 fullscreen, F12 screenshot.
 
 FILES

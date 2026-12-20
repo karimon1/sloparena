@@ -94,6 +94,7 @@ TEST(hitscan_damage_and_frag) {
     P[a].spawnProtectMs = P[b].spawnProtectMs = 0;
     P[a].hasWeapon[WP_SNIPER] = true;
     P[a].ammo[WP_SNIPER] = 10;
+    P[a].mag[WP_SNIPER] = 5;
     for (int i = 0; i < 30; ++i) w.tick();  // build lag-comp history
     UserCmd c;
     c.yaw = 0;
@@ -124,6 +125,7 @@ TEST(rocket_jump_self_knockback) {
     P[a].pm.origin = {0, 0, 0};
     P[a].hasWeapon[WP_LAUNCHER] = true;
     P[a].ammo[WP_LAUNCHER] = 5;
+    P[a].mag[WP_LAUNCHER] = 4;
     P[a].spawnProtectMs = 0;
     UserCmd c;
     c.pitch = -89;

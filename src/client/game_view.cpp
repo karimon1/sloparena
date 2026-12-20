@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "core/log.h"
 #include "core/rng.h"
@@ -68,6 +69,11 @@ void GameView::reset() {
     lastHealth_ = 100;
     wasAlive_ = true;
     pickupAge_ = 99;
+    for (float& e : hurtEdge_) e = 0;
+    hurtFrom_.clear();
+    reloadBefore_ = 0;
+    testVictim_ = -1;
+    testLine_.clear();
     ads_ = 0;
     zoom_ = 1;
     sinceShot_ = nameAge_ = 99;
@@ -117,6 +123,18 @@ Vec3 GameView::muzzlePos(int weapon) const {
     Vec3 up = cross(yawToRight(localYaw_), f);
     float reach = 19.0f + kMuzzle[std::clamp(weapon, 0, WP_COUNT - 1)].x * 0.85f;
     return eyePos_ + f * reach + yawToRight(localYaw_) * (7.0f * (1.0f - ads_)) + up * (-6.2f + 1.2f * ads_);
+}
+
+// The magazine and the bolt are heard when the animation reaches them.
+void GameView::reloadSounds(float before, float now, const Vec3* at) {
+    if (now <= before || now <= 0) return;
+    auto play = [&](SoundId id, float gain) {
+        if (at) a_->play(id, *at, gain * 0.8f);
+        else a_->play2D(id, gain);
+    };
+    if (before < kReloadMagOut && now >= kReloadMagOut) play(SND_MAG_OUT, 0.7f);
+    if (before < kReloadMagIn && now >= kReloadMagIn) play(SND_MAG_IN, 0.8f);
+    if (before < kReloadBolt && now >= kReloadBolt) play(SND_BOLT, 0.75f);
 }
 
 void GameView::handleLocal(const LocalEvent& e, ClientSession& s) {
@@ -200,8 +218,9 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
                 r_->particles.bulletImpact(e.p1, normal, wf.sparks);
                 a_->play(SND_IMPACT, e.p1, weapon == WP_SNIPER ? 0.6f : 0.35f, 0.85f + hash01((uint32_t)(e.p1.x * 7 + e.p1.z * 13)) * 0.35f);
             } else if (e.b == SHOT_PLAYER) {
-                r_->particles.impact(e.p1, -dir, (e.flags & EVF_HEADSHOT) ? Vec3{1.0f, 0.9f, 0.4f} : Vec3{1.0f, 0.3f, 0.2f}, wf.sparks);
-                a_->play(SND_FLESH, e.p1, 0.5f);
+                r_->particles.blood(e.p1, dir);
+                if (e.flags & EVF_HEADSHOT) r_->particles.blood(e.p1 + Vec3{0, 2, 0}, -dir);
+                a_->play(SND_FLESH, e.p1, 0.8f);
             }
             if (e.a != me) {
                 a_->play(wf.sound, muzzle, weapon == WP_SNIPER ? 1.0f : 0.75f, 0.97f + hash01((uint32_t)(time * 1000) + e.a) * 0.06f);
@@ -266,7 +285,17 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
             while (killFeed.size() > 5) killFeed.pop_front();
             if (victim < kMaxPlayers) r_->particles.deathGlitch(e.p0 + Vec3{0, 28, 0}, playerColor(victim));
             a_->play(SND_DEATH, e.p0, 0.9f);
+            if (victim == me) for (float& edge : hurtEdge_) edge = 1.0f;
             if (killer == me && victim != me) {
+                hitMarker_ = 1.0f;
+                hitMarkerKill_ = true;
+                if (victim == testVictim_) {
+                    char buf[96];
+                    snprintf(buf, sizeof(buf), "%s DOWN: %d HITS IN %.2f S", weaponDef(e.c).name, testHits_, time - testFirst_);
+                    testLine_ = buf;
+                    testVictim_ = -1;
+                    testLast_ = time;
+                }
                 a_->play2D(SND_KILL, 0.8f);
                 centerMsg(k.headshot ? "HEADSHOT" : "TERMINATED", name(victim), 1.6f, kCenterGreen);
             } else if (victim == me) {
@@ -309,10 +338,21 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
                 // a body hit right after a headshot must not mask it
                 hitMarkerHead_ = head || (hitMarkerHead_ && hitMarker_ > 0.6f);
                 hitMarker_ = 1.0f;
-                if (head) a_->play2D(SND_HEADSHOT, 0.75f);
-                else a_->play2D(SND_HIT, 0.6f, 1.05f - std::min(1.0f, e.c / 100.0f) * 0.3f);
+                hitMarkerKill_ = false;
+                if (e.b != testVictim_ || time - testLast_ > 2.0f) {
+                    testVictim_ = e.b;
+                    testDealt_ = testHits_ = 0;
+                    testFirst_ = time;
+                }
+                testDealt_ += e.c;
+                ++testHits_;
+                testLast_ = time;
+                char buf[96];
+                snprintf(buf, sizeof(buf), "%d DAMAGE%s  //  %d IN %d HIT%s", e.c, head ? " (HEAD)" : "", testDealt_, testHits_, testHits_ == 1 ? "" : "S");
+                testLine_ = buf;
+                if (head) a_->play2D(SND_HEADSHOT, 0.85f);
+                else a_->play2D(SND_HIT, 0.85f, 1.05f - std::min(1.0f, e.c / 100.0f) * 0.3f);
             }
-            if (e.b < kMaxPlayers) r_->particles.blood(e.p0 + Vec3{0, (e.flags & EVF_HEADSHOT) ? 52.0f : 32.0f, 0}, Vec3{0, 1, 0});
             break;
         case EventType::Respawn:
             r_->particles.respawn(e.p0);
@@ -337,7 +377,21 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
             break;
         case EventType::Pain:
             if (e.a == me) {
-                a_->play2D(SND_PAIN, 0.7f);
+                a_->play2D(SND_PAIN, 0.8f);
+                // red on the side it came from; everywhere when it has no direction
+                const float strength = clampf(0.45f + e.c / 55.0f, 0.45f, 1.0f);
+                Vec3 d = e.p1 - e.p0;
+                const bool directed = hlen(d) > 1.0f;
+                const float yaw = std::atan2(d.z, d.x) * kRad2Deg;
+                const float rel = angleNormalize180(yaw - localYaw_) * kDeg2Rad;
+                const float toward[4] = {std::cos(rel), std::sin(rel), -std::cos(rel), -std::sin(rel)};
+                for (int i = 0; i < 4; ++i)
+                    hurtEdge_[i] = std::max(hurtEdge_[i], strength * (directed ? 0.35f + 0.65f * std::max(0.0f, toward[i]) : 0.8f));
+                if (directed && e.b != me) {
+                    hurtFrom_.push_back({yaw, 1.0f});
+                    if (hurtFrom_.size() > 4) hurtFrom_.pop_front();
+                }
+                shake_ = std::max(shake_, 0.35f + 0.5f * strength);
             } else {
                 a_->play(SND_PAIN, e.p0, 0.6f);
             }
@@ -401,7 +455,9 @@ void GameView::update(float dt, float time, ClientSession& s, float yaw, float p
     bobPhase_ += dt * (6.0f + speed / 60.0f);
     // weapon switch dip
     int shown = s.lastSnapshot().weapon;
-    bool throwing = s.localThrowMs() > 0;
+    bool throwing = s.localThrowMs() > 0 || s.localReload() > 0;
+    reloadSounds(reloadBefore_, s.localReload(), nullptr);
+    reloadBefore_ = s.localReload();
     if (wishWeapon != shown || shown != lastWeaponShown_) weaponLower_ = std::min(1.0f, weaponLower_ + dt * 8.0f);
     else weaponLower_ = std::max(0.0f, weaponLower_ - dt * 5.0f);
     if (weaponLower_ >= 0.99f || weaponLower_ <= 0.0f) {
@@ -437,6 +493,10 @@ void GameView::update(float dt, float time, ClientSession& s, float yaw, float p
     float rollTarget = alive ? clampf(side / 320.0f, -1.0f, 1.0f) * 1.5f * cfg_->getFloat("cl_roll", 1.0f) : 35.0f;
     rollSmooth_ += (rollTarget - rollSmooth_) * (1.0f - std::exp(-dt * 10.0f));
     decay(damageFx_, 1.6f);
+    for (float& e : hurtEdge_) decay(e, alive ? 1.25f : 0.5f);
+    for (HurtFrom& h : hurtFrom_) decay(h.strength, 0.9f);
+    while (!hurtFrom_.empty() && hurtFrom_.front().strength <= 0) hurtFrom_.pop_front();
+    if (time - testLast_ > 4.0f) testLine_.clear();
     decay(flashFx_, 2.5f);
     decay(glitchFx_, 2.5f);
     decay(shake_, 3.0f);
@@ -456,6 +516,8 @@ void GameView::update(float dt, float time, ClientSession& s, float yaw, float p
         if (!palive && f.wasAlive) f.deadSince = time;
         if (palive) f.deadSince = -1;
         f.wasAlive = palive;
+        if (palive) reloadSounds(f.reload, p.reload, &p.origin);
+        f.reload = p.reload;
         float sp = hlen(p.velocity);
         bool ground = p.flags & NPF_GROUND;
         if (palive) f.anim.update(dt, p.velocity, p.yaw, ground, p.flags & NPF_CROUCH);
@@ -507,7 +569,6 @@ void GameView::update(float dt, float time, ClientSession& s, float yaw, float p
 
     r_->particles.update(dt);
     a_->setListener(eyePos_, anglesToForward(yaw, pitch), pm.velocity);
-    (void)damageDir_;
 }
 
 void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch, float time, float aspect) {
@@ -547,8 +608,10 @@ void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch
         rp.protectedFlicker = p.flags & NPF_PROTECTED;
         if (p.id < kMaxPlayers) {
             const PlayerFx& f = pfx_[p.id];
-            rp.hitFlash = f.hitFlash;
+            rp.hitFlash = f.hitFlash * 0.4f;
             rp.anim = f.anim;
+            rp.anim.flinch = f.hitFlash * f.hitFlash;
+            rp.anim.reload = p.reload;
             rp.anim.throwMs = p.throwMs;
             rp.deadTime = f.deadSince < 0 ? 0 : time - f.deadSince;
         }
@@ -596,7 +659,9 @@ void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch
     v.vm.offset = {bob * 1.2f, -std::fabs(bob) * 0.8f, 0};  // faded out by the renderer while aiming
     v.vm.kick = kick_;
     v.vm.throwMs = s.localThrowMs();
-    v.vm.lower = std::max(weaponLower_, 0.85f * throwPose(v.vm.throwMs).active());
+    v.vm.lower = weaponLower_;
+    v.vm.reload = lastWeaponShown_ == s.heldWeapon() ? s.localReload() : 0.0f;
+    v.vm.grenades = s.lastSnapshot().ammo[WP_GRENADE];
     v.vm.flash = muzzleFlash_;
     v.vm.flashPhase = muzzlePhase_;
     v.vm.ads = ads_;
@@ -609,8 +674,16 @@ void GameView::fillHud(HudData& h, ClientSession& s, bool singlePlayer) {
     h.health = sn.health;
     h.armor = sn.armor;
     h.weapon = sn.weapon;
-    h.ammo = sn.ammo[sn.weapon];
-    h.grenades = sn.grenades;
+    h.weaponMask = sn.weaponMask;
+    h.mag = sn.weapon == s.heldWeapon() ? s.localMag() : sn.mag[sn.weapon];
+    h.reserve = std::max(0, (int)sn.ammo[sn.weapon] - (int)sn.mag[sn.weapon]);
+    h.reload = s.localReload();
+    h.grenades = sn.ammo[WP_GRENADE];
+    h.hitMarkerKill = hitMarkerKill_;
+    for (int i = 0; i < 4; ++i) h.hurtEdge[i] = hurtEdge_[i];
+    for (const HurtFrom& f : hurtFrom_) h.hurtFrom.push_back({angleNormalize180(f.yaw - localYaw_), std::min(1.0f, f.strength * 1.5f)});
+    h.testLine = testLine_;
+    h.timeLimited = s.welcome().timeLimitSec > 0;
     h.weaponNameAge = nameAge_;
     h.redDot = lastWeaponShown_ == WP_NOISE ? ads_ : 0.0f;
     h.scope = lastWeaponShown_ == WP_SNIPER ? ads_ : 0.0f;

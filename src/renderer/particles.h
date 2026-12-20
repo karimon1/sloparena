@@ -56,7 +56,7 @@ public:
     void pickup(const Vec3& pos, const Vec3& color);
     void padLaunch(const Vec3& pos);
     void bubble(const Vec3& pos);
-    void blood(const Vec3& pos, const Vec3& dir);  // sparks + signal fragments, not gore
+    void blood(const Vec3& pos, const Vec3& dir);  // drops and mist along the shot
 
 private:
     struct PVertex {

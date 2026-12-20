@@ -38,7 +38,10 @@ enum class MsgType : uint8_t {
     S_Chat = 69,
 };
 
-enum class ClientCommand : uint8_t { Restart = 1, Suicide = 2, Pause = 3, Unpause = 4 };
+enum class ClientCommand : uint8_t {
+    Restart = 1, Suicide = 2, Pause = 3, Unpause = 4,
+    AddTarget = 5, AddFighter = 6, ClearBots = 7,  // test room only
+};
 
 // ---------------------------------------------------------------- messages
 struct HelloMsg {
@@ -78,6 +81,7 @@ struct NetPlayer {
     Vec3 velocity;
     float yaw = 0, pitch = 0;
     float throwMs = 0;  // grenade throw animation (3 ms steps)
+    float reload = 0;   // reload progress 0..1, 0 = not reloading
 };
 
 struct NetProjectile {
@@ -100,7 +104,8 @@ struct SnapshotMsg {
     uint8_t weapon = 0;
     uint8_t weaponMask = 0;
     uint16_t ammo[WP_COUNT] = {};
-    uint8_t grenades = 0;
+    uint8_t mag[WP_COUNT] = {};
+    uint16_t reloadMs = 0;
     uint8_t selfAlive = 0;
     uint8_t selfSpawnCount = 0;
     uint16_t respawnMs = 0;

@@ -4,6 +4,8 @@
 
 namespace da {
 
+int Framebuffer::sceneSamples = 1;
+
 bool Framebuffer::create(int w, int h, bool depth, bool nearest) {
     destroy();
     w_ = w < 1 ? 1 : w;
@@ -18,10 +20,23 @@ bool Framebuffer::create(int w, int h, bool depth, bool nearest) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex_, 0);
+    GLint most = 1;
+    glGetIntegerv(GL_MAX_SAMPLES, &most);
+    const int samples = depth ? (sceneSamples < most ? sceneSamples : most) : 1;
+    if (samples > 1) {  // draw into a multisampled twin; the texture receives the resolved image
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) LOGE("resolve target incomplete");
+        glGenFramebuffers(1, &msFbo_);
+        glBindFramebuffer(GL_FRAMEBUFFER, msFbo_);
+        glGenRenderbuffers(1, &msColor_);
+        glBindRenderbuffer(GL_RENDERBUFFER, msColor_);
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, w_, h_);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, msColor_);
+    }
     if (depth) {
         glGenRenderbuffers(1, &depth_);
         glBindRenderbuffer(GL_RENDERBUFFER, depth_);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w_, h_);
+        if (samples > 1) glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH24_STENCIL8, w_, h_);
+        else glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w_, h_);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depth_);
     }
     GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER);
@@ -38,11 +53,15 @@ void Framebuffer::destroy() {
     if (tex_) glDeleteTextures(1, &tex_);
     if (depth_) glDeleteRenderbuffers(1, &depth_);
     if (fbo_) glDeleteFramebuffers(1, &fbo_);
-    fbo_ = tex_ = depth_ = 0;
+    if (msColor_) glDeleteRenderbuffers(1, &msColor_);
+    if (msFbo_) glDeleteFramebuffers(1, &msFbo_);
+    fbo_ = tex_ = depth_ = msFbo_ = msColor_ = 0;
+    unresolved_ = false;
 }
 
 void Framebuffer::bind() const {
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo_);
+    glBindFramebuffer(GL_FRAMEBUFFER, msFbo_ ? msFbo_ : fbo_);
+    unresolved_ = msFbo_ != 0;
     glViewport(0, 0, w_, h_);
 }
 
@@ -52,6 +71,15 @@ void Framebuffer::bindDefault(int w, int h) {
 }
 
 void Framebuffer::bindTexture(int unit) const {
+    if (unresolved_) {
+        GLint target = 0;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo_);
+        glBlitFramebuffer(0, 0, w_, h_, 0, 0, w_, h_, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)target);
+        unresolved_ = false;
+    }
     glActiveTexture(GL_TEXTURE0 + unit);
     glBindTexture(GL_TEXTURE_2D, tex_);
 }

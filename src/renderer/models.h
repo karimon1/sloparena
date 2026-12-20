@@ -30,6 +30,11 @@ enum ModelId {
     MDL_WEAPON_SNIPER,
     MDL_WEAPON_STATIC,
     MDL_WEAPON_SHORTWAVE,
+    MDL_MAG_NOISE,  // magazines are separate so a reload can take them out; same order as the weapons
+    MDL_MAG_MORTAR,
+    MDL_MAG_SNIPER,
+    MDL_MAG_STATIC,
+    MDL_MAG_SHORTWAVE,
     MDL_WEAPON_REFLEX_LENS,
     MDL_MUZZLE_FLASH,
     MDL_WEAPON_BOLT,
@@ -49,7 +54,10 @@ public:
     void destroy();
     const GpuMesh& get(ModelId id) const { return models_[id]; }
     const GpuMesh* prop(const std::string& name);  // loads assets/models/<name>.obj on first use
-    static ModelId weaponModel(int weapon) { return (ModelId)(MDL_WEAPON_NOISE + std::min(std::max(weapon, 0), WP_COUNT - 1)); }
+    static ModelId weaponModel(int weapon) {
+        return weapon == WP_GRENADE ? MDL_GRENADE : (ModelId)(MDL_WEAPON_NOISE + std::min(std::max(weapon, 0), WP_GRENADE - 1));
+    }
+    static ModelId magModel(int weapon) { return (ModelId)(MDL_MAG_NOISE + std::min(std::max(weapon, 0), WP_GRENADE - 1)); }
     static ModelId itemModel(int item);
 
 private:

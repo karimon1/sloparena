@@ -92,6 +92,9 @@ void ClientSession::resetGameState() {
     cmdHistory_.clear();
     errorOffset_ = Vec3{};
     tickAccum_ = 0;
+    reloadMs_ = reloadPrevMs_ = 0;
+    reloadSeq_ = 0;
+    shotSeqs_.clear();
     last_ = SnapshotMsg{};
 }
 
@@ -306,7 +309,15 @@ void ClientSession::onSnapshot(const SnapshotMsg& s) {
     if (respawned) {
         lastSpawnCount_ = s.selfSpawnCount;
         spawnFlag_ = true;
-        throwMs_ = throwPrevMs_ = 0;
+        throwMs_ = throwPrevMs_ = reloadMs_ = reloadPrevMs_ = 0;
+        lastWeapon_ = s.weapon;
+        shotSeqs_.clear();
+    }
+    while (!shotSeqs_.empty() && shotSeqs_.front() <= s.ackCmdSeq) shotSeqs_.pop_front();
+    if (s.ackCmdSeq >= reloadSeq_ && s.weapon == lastWeapon_) {  // the server has seen it: follow its clock
+        float now = s.reloadMs > 0 ? (float)s.reloadMs + (float)(cmdSeq_ - s.ackCmdSeq) * kTickMs : 0.0f;
+        if (now >= (float)weaponDef(s.weapon).reloadMs) now = 0;
+        if ((now > 0) != (reloadMs_ > 0) || std::fabs(now - reloadMs_) > 100.0f) reloadMs_ = reloadPrevMs_ = now;
     }
 
     // ---- reconciliation
@@ -353,17 +364,34 @@ void ClientSession::runTick(const InputSample& in) {
     }
     // predicted weapon feedback (server remains authoritative for hits and ammo)
     uint8_t wpn = (last_.weaponMask & (1 << c.weapon)) ? c.weapon : last_.weapon;
+    if (throwMs_ > kThrowRaiseMs) wpn = lastWeapon_;  // the arm is swinging
     if (wpn != lastWeapon_) {
+        throwMs_ = reloadMs_ = 0;
+        reloadSeq_ = c.seq;
+        shotSeqs_.clear();
         weaponReadyMs_ = std::max(weaponReadyMs_, 200.0f);
         lastWeapon_ = wpn;
     }
     weaponReadyMs_ = std::max(-kTickMs, weaponReadyMs_ - kTickMs);
     throwPrevMs_ = throwMs_;
     if (!alive || last_.matchState == MatchState::Intermission) throwMs_ = 0;
-    else if (stepThrow(throwMs_, c.buttons & BTN_GRENADE, last_.grenades > 0, kTickMs)) localEvents_.push_back({LocalEvent::Throw});
+    else if (wpn == WP_GRENADE && stepThrow(throwMs_, c.buttons & BTN_ATTACK, last_.ammo[WP_GRENADE] > 0 && weaponReadyMs_ <= 0, kTickMs)) localEvents_.push_back({LocalEvent::Throw});
     if (throwPrevMs_ <= 0 && throwMs_ > 0) localEvents_.push_back({LocalEvent::ThrowStart});
-    if (alive && (c.buttons & BTN_ATTACK) && weaponReadyMs_ <= 0 && throwMs_ <= 0 && last_.ammo[wpn] > 0 &&
-        last_.matchState != MatchState::Intermission) {
+    const bool live = alive && last_.matchState != MatchState::Intermission;
+    const int mag = localMag();
+    reloadPrevMs_ = reloadMs_;
+    if (!live) {
+        reloadMs_ = 0;
+    } else if (reloadMs_ > 0) {
+        reloadMs_ += kTickMs;
+        if (reloadMs_ >= (float)weaponDef(wpn).reloadMs) { reloadMs_ = 0; reloadSeq_ = c.seq; }
+    } else if (last_.ackCmdSeq >= reloadSeq_ && canReload(wpn, mag, last_.ammo[wpn]) &&
+               ((c.buttons & BTN_RELOAD) || (mag <= 0 && weaponReadyMs_ <= 0))) {
+        reloadMs_ = kTickMs;
+        reloadSeq_ = c.seq;
+    }
+    if (live && (c.buttons & BTN_ATTACK) && weaponReadyMs_ <= 0 && reloadMs_ <= 0 && mag > 0) {
+        shotSeqs_.push_back(c.seq);
         LocalEvent e{LocalEvent::Fire};
         e.weapon = wpn;
         localEvents_.push_back(e);
@@ -393,6 +421,14 @@ PlayerMove ClientSession::localMoveInterpolated() const {
 float ClientSession::localThrowMs() const {
     if (throwMs_ <= throwPrevMs_) return throwMs_;
     return lerpf(throwPrevMs_, throwMs_, (float)std::clamp(tickAccum_ / kTickDt, 0.0, 1.0));
+}
+
+int ClientSession::localMag() const { return std::max(0, (int)last_.mag[lastWeapon_] - (int)shotSeqs_.size()); }
+
+float ClientSession::localReload() const {
+    if (reloadMs_ <= 0) return 0;
+    float ms = lerpf(std::min(reloadPrevMs_, reloadMs_), reloadMs_, (float)std::clamp(tickAccum_ / kTickDt, 0.0, 1.0));
+    return ms / (float)std::max(1, weaponDef(lastWeapon_).reloadMs);
 }
 
 bool ClientSession::spawnedSinceLastQuery() {
@@ -428,7 +464,7 @@ std::vector<RemotePlayerView> ClientSession::remotePlayers() const {
     auto emitFrom = [&](const SnapshotMsg& s, float extrapolateSec) {
         for (const NetPlayer& p : s.players) {
             if (p.id == clientId_) continue;
-            RemotePlayerView v{p.id, p.flags, p.weapon, p.origin, p.velocity, p.yaw, p.pitch, p.throwMs};
+            RemotePlayerView v{p.id, p.flags, p.weapon, p.origin, p.velocity, p.yaw, p.pitch, p.throwMs, p.reload};
             if ((p.flags & NPF_ALIVE) && extrapolateSec > 0) v.origin += p.velocity * extrapolateSec;
             out.push_back(v);
         }
@@ -443,7 +479,7 @@ std::vector<RemotePlayerView> ClientSession::remotePlayers() const {
                                                  : (float)((rt - a->serverTimeMs) / (double)(b->serverTimeMs - a->serverTimeMs));
     for (const NetPlayer& pb : b->players) {
         if (pb.id == clientId_) continue;
-        RemotePlayerView v{pb.id, pb.flags, pb.weapon, pb.origin, pb.velocity, pb.yaw, pb.pitch, pb.throwMs};
+        RemotePlayerView v{pb.id, pb.flags, pb.weapon, pb.origin, pb.velocity, pb.yaw, pb.pitch, pb.throwMs, pb.reload};
         for (const NetPlayer& pa : a->players) {
             if (pa.id != pb.id) continue;
             if (pa.spawnCount == pb.spawnCount && ((pa.flags ^ pb.flags) & NPF_ALIVE) == 0) {
@@ -454,6 +490,8 @@ std::vector<RemotePlayerView> ClientSession::remotePlayers() const {
                 // the throw only runs forward; across its start or end there is nothing to blend
                 if (pa.throwMs > 0 && pb.throwMs >= pa.throwMs) v.throwMs = lerpf(pa.throwMs, pb.throwMs, t);
                 else v.throwMs = t < 0.5f ? pa.throwMs : pb.throwMs;
+                if (pa.reload > 0 && pb.reload >= pa.reload) v.reload = lerpf(pa.reload, pb.reload, t);
+                else v.reload = t < 0.5f ? pa.reload : pb.reload;
                 v.flags = t < 0.5f ? pa.flags : pb.flags;
             }
             break;

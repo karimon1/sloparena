@@ -28,6 +28,8 @@ public:
     void flush(ShaderManager& sm);
 
     void rect(float x, float y, float w, float h, const Vec4& c);
+    // Blends from c0 (top or left) to c1 (bottom or right).
+    void gradient(float x, float y, float w, float h, const Vec4& c0, const Vec4& c1, bool horizontal);
     void rectOutline(float x, float y, float w, float h, float t, const Vec4& c);
     // Returns the advance width.
     float text(float x, float y, const std::string& s, float px, const Vec4& c, uint32_t flags = 0, float stretchX = 1.0f);

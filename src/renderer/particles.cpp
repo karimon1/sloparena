@@ -417,18 +417,30 @@ void ParticleSystem::bubble(const Vec3& pos) {
 }
 
 void ParticleSystem::blood(const Vec3& pos, const Vec3& dir) {
-    for (int i = 0; i < (int)(10 * density_) + 2; ++i) {
+    for (int i = 0; i < (int)(14 * density_) + 3; ++i) {  // drops, most carried along by the shot
         Particle p;
         p.pos = pos;
-        p.vel = normalize(dir + randDir(rng_)) * rng_.range(60, 200);
-        float g = rng_.uniform();
-        p.color = {g * 0.5f + 0.5f, g, g * 0.6f, 1.0f};
-        p.colorEnd = {0.9f, 0.1f, 0.3f, 0.0f};
-        p.size = rng_.range(1.0f, 2.2f);
+        p.vel = normalize(dir * (i % 3 ? 1.1f : -0.7f) + randDir(rng_) * 0.75f) * rng_.range(60, 230) + Vec3{0, 35, 0};
+        float g = rng_.range(0.6f, 1.0f);
+        p.color = {0.55f * g, 0.03f * g, 0.03f * g, 1.0f};
+        p.colorEnd = {0.25f * g, 0.01f, 0.01f, 0.0f};
+        p.size = rng_.range(0.5f, 1.3f);
         p.sizeEnd = 0.3f;
-        p.life = p.maxLife = rng_.range(0.2f, 0.5f);
-        p.gravity = 400;
-        p.shape = PShape::Pixel;
+        p.life = p.maxLife = rng_.range(0.3f, 0.7f);
+        p.gravity = 520;
+        p.additive = false;
+        emit(p);
+    }
+    for (int i = 0; i < 3; ++i) {  // a short-lived mist
+        Particle p;
+        p.pos = pos;
+        p.vel = dir * rng_.range(20, 60) + randDir(rng_) * 18.0f;
+        p.color = {0.42f, 0.03f, 0.03f, 0.5f};
+        p.colorEnd = {0.22f, 0.02f, 0.02f, 0.0f};
+        p.size = 2.5f;
+        p.sizeEnd = rng_.range(8, 12);
+        p.life = p.maxLife = rng_.range(0.2f, 0.32f);
+        p.additive = false;
         emit(p);
     }
 }

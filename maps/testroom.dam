@@ -1,0 +1,124 @@
+# SLOPARENA arena: TEST ROOM
+# Weapon testing: a long range with a stripe every 250 units, cover, a raised deck and every weapon on display.
+# Opened from SINGLE PLAYER > TEST ROOM, where bots are added by hand.
+
+name "TEST ROOM"
+ambient 0.16 0.17 0.16
+fog 0.07 0.08 0.075 0.00018
+sky 0.5 0.6 0.5
+
+# floor: plain bays split by tiled stripes
+box -1500 -32 -800 -1266 0 800 concrete
+box -1266 -32 -800 -1250 0 800 hazard
+box -1250 -32 -800 -1016 0 800 concrete
+box -1016 -32 -800 -1000 0 800 hazard
+box -1000 -32 -800 -766 0 800 concrete
+box -766 -32 -800 -750 0 800 hazard
+box -750 -32 -800 -516 0 800 concrete
+box -516 -32 -800 -500 0 800 hazard
+box -500 -32 -800 -266 0 800 concrete
+box -266 -32 -800 -250 0 800 hazard
+box -250 -32 -800 -16 0 800 concrete
+box -16 -32 -800 0 0 800 hazard
+box 0 -32 -800 234 0 800 concrete
+box 234 -32 -800 250 0 800 hazard
+box 250 -32 -800 484 0 800 concrete
+box 484 -32 -800 500 0 800 hazard
+box 500 -32 -800 734 0 800 concrete
+box 734 -32 -800 750 0 800 hazard
+box 750 -32 -800 984 0 800 concrete
+box 984 -32 -800 1000 0 800 hazard
+box 1000 -32 -800 1234 0 800 concrete
+box 1234 -32 -800 1250 0 800 hazard
+box 1250 -32 -800 1484 0 800 concrete
+box 1484 -32 -800 1500 0 800 hazard
+# shell
+box -1532 -32 -832 -1500 384 832 drywall
+box 1500 -32 -832 1532 384 832 padmat
+box -1500 -32 -832 1500 384 -800 drywall
+box -1500 -32 800 1500 384 832 drywall
+box -1532 384 -832 1532 416 832 ceiling
+# light strips in the ceiling
+box -1310 378 -414 -1190 384 -386 lightpanel
+box -1310 378 -14 -1190 384 14 lightpanel
+box -1310 378 386 -1190 384 414 lightpanel
+box -810 378 -414 -690 384 -386 lightpanel
+box -810 378 -14 -690 384 14 lightpanel
+box -810 378 386 -690 384 414 lightpanel
+box -310 378 -414 -190 384 -386 lightpanel
+box -310 378 -14 -190 384 14 lightpanel
+box -310 378 386 -190 384 414 lightpanel
+box 190 378 -414 310 384 -386 lightpanel
+box 190 378 -14 310 384 14 lightpanel
+box 190 378 386 310 384 414 lightpanel
+box 690 378 -414 810 384 -386 lightpanel
+box 690 378 -14 810 384 14 lightpanel
+box 690 378 386 810 384 414 lightpanel
+box 1190 378 -414 1310 384 -386 lightpanel
+box 1190 378 -14 1310 384 14 lightpanel
+box 1190 378 386 1310 384 414 lightpanel
+# cover: chest-high walls, full walls and a crate stack
+box 100 0 -260 132 40 -100 block
+box 100 0 100 132 40 260 block
+box 560 0 -90 592 128 90 block
+box 300 0 -560 364 64 -496 woodpanel
+box 300 0 -496 364 32 -432 woodpanel
+box 900 0 -420 932 128 -260 block
+box 900 0 260 932 40 420 block
+# raised deck along the north side, stairs at its west end
+box 200 0 560 1200 96 800 block/grate
+box 8 0 600 40 8 800 block/grate
+box 40 0 600 72 16 800 block/grate
+box 72 0 600 104 32 800 block/grate
+box 104 0 600 136 48 800 block/grate
+box 136 0 600 168 64 800 block/grate
+box 168 0 600 200 80 800 block/grate
+box 560 96 560 720 128 572 hazard
+
+# display plinths at the start
+box -1440 0 -628 -1384 12 -572 block/carpet
+box -1440 0 -468 -1384 12 -412 block/carpet
+box -1440 0 -308 -1384 12 -252 block/carpet
+box -1440 0 252 -1384 12 308 block/carpet
+box -1440 0 412 -1384 12 468 block/carpet
+box -1440 0 572 -1384 12 628 block/carpet
+
+light -1250 350 -400 0.95 0.97 0.9 620
+light -1250 350 0 0.95 0.97 0.9 620
+light -1250 350 400 0.95 0.97 0.9 620
+light -750 350 -400 0.95 0.97 0.9 620
+light -750 350 0 0.95 0.97 0.9 620
+light -750 350 400 0.95 0.97 0.9 620
+light -250 350 -400 0.95 0.97 0.9 620
+light -250 350 0 0.95 0.97 0.9 620
+light -250 350 400 0.95 0.97 0.9 620
+light 250 350 -400 0.95 0.97 0.9 620
+light 250 350 0 0.95 0.97 0.9 620
+light 250 350 400 0.95 0.97 0.9 620
+light 750 350 -400 0.95 0.97 0.9 620
+light 750 350 0 0.95 0.97 0.9 620
+light 750 350 400 0.95 0.97 0.9 620
+light 1250 350 -400 0.95 0.97 0.9 620
+light 1250 350 0 0.95 0.97 0.9 620
+light 1250 350 400 0.95 0.97 0.9 620
+
+spawn -1200 1 -160 0
+spawn -1200 1 -80 0
+spawn -1200 1 0 0
+spawn -1200 1 80 0
+spawn 1300 1 -600 180
+spawn 1300 1 0 180
+spawn 1300 1 -300 180
+spawn 1300 1 300 180
+
+item static_rifle -1412 12 -600
+item shortwave_carbine -1412 12 -440
+item sniper -1412 12 -280
+item launcher -1412 12 280
+item grenades -1412 12 440
+item ammo_noise -1412 12 600
+item health -1412 0 720
+item armor -1412 0 -720
+
+prop speaker 1440 0 -700 180 1.4
+prop speaker 1440 0 700 180 1.4

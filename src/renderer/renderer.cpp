@@ -71,6 +71,11 @@ void Renderer::applyConfig(const Config& c) {
     quality.subdivision = q == 0 ? 96.0f : (q == 1 ? 48.0f : 32.0f);
     quality.particleDensity = q == 0 ? 0.4f : (q == 1 ? 0.8f : 1.0f);
     quality.shadows = q > 0;
+    int samples = std::clamp(c.getInt("r_msaa", 4), 1, 8);
+    if (samples != Framebuffer::sceneSamples) {
+        Framebuffer::sceneSamples = samples;
+        post.resize(1, 1, p.renderScale);  // rebuilt at the real size below
+    }
     quality.nearestTextures = c.getBool("r_nearest", true);
     quality.affine = c.getBool("r_affine", false);
     quality.vertexSnap = c.getBool("r_vertex_snap", false) ? 240.0f : 0.0f;
@@ -130,7 +135,9 @@ void Renderer::drawPlayer(Shader& s, const RenderPlayer& p, float time) {
     }
     const Vec3 white{1, 1, 1};
     float seed = (float)p.id * 0.731f;
-    RigPose pose = poseRig(p.anim, p.alive ? p.pitch : 0.0f, p.alive ? time : 0.0f, seed);
+    RigAnim anim = p.anim;
+    anim.weapon = p.weapon;
+    RigPose pose = poseRig(anim, p.alive ? p.pitch : 0.0f, p.alive ? time : 0.0f, seed);
     auto part = [&](ModelId id, const Mat4& m, const Vec3& tint) { drawModel(s, models.get(id), base * m, light, tint, p.hitFlash, 0, seed); };
     part(MDL_TORSO, pose.torso, p.color);  // the tint only reaches the tie, pocket square and mic pack
     part(MDL_HEAD, pose.head, white);
@@ -140,7 +147,12 @@ void Renderer::drawPlayer(Shader& s, const RenderPlayer& p, float time) {
         part(MDL_UPPER_ARM, pose.upperArm[i], white);
         part(MDL_FOREARM, pose.foreArm[i], white);
     }
-    if (p.alive) drawModel(s, models.get(ModelLibrary::weaponModel(p.weapon)), base * pose.weapon, light, white, 0, 0, seed);
+    if (p.alive && p.weapon != WP_GRENADE) {
+        drawModel(s, models.get(ModelLibrary::weaponModel(p.weapon)), base * pose.weapon, light, white, 0, 0, seed);
+        if (pose.reload.magVisible)
+            drawModel(s, models.get(ModelLibrary::magModel(p.weapon)),
+                      base * pose.weapon * Mat4::translate(weaponHold(p.weapon).magTravel * pose.reload.magOut), light, white, 0, 0, seed);
+    }
     if (p.alive && pose.holdsGrenade) drawModel(s, models.get(MDL_GRENADE), base * pose.grenade, light, white, 0, 0, seed);
 }
 
@@ -183,20 +195,24 @@ void Renderer::drawShadows(const SceneView& v) {
     glEnable(GL_CULL_FACE);
 }
 
-// First-person right arm throwing a grenade; the weapon is lowered in the left hand meanwhile.
-void Renderer::drawThrowingArm(Shader& s, const SceneView& v, const Camera& c, const Vec3& light) {
+// First-person right hand with the grenade: carried, raised and thrown.
+void Renderer::drawGrenadeHand(Shader& s, const SceneView& v, const Camera& c, const Vec3& light) {
     const ThrowPose t = throwPose(v.vm.throwMs);
     // hand and elbow in view space (forward, up, right)
-    const Vec3 rest{13, -19, 9}, cocked{17, 1.5f, 9.5f}, front{25, 2.0f, 3.0f}, down{19, -20, -3};
-    Vec3 hand = lerp(rest, cocked, t.raise);
+    const Vec3 ready{20, -7.5f, 7.5f}, cocked{17, 1.5f, 9.5f}, front{25, 2.0f, 3.0f}, down{19, -20, -3};
+    Vec3 hand = lerp(ready, cocked, t.raise);
     if (t.swing > 0) hand = t.swing < 0.6f ? lerp(cocked, front, t.swing / 0.6f) : lerp(front, down, (t.swing - 0.6f) / 0.4f);
-    Vec3 elbow = hand + lerp(Vec3{-3.0f, -10.0f, 2.5f}, Vec3{-9.5f, -4.5f, 2.5f}, t.swing);
+    hand = lerp(hand, ready, t.recover);
+    hand = hand + Vec3{v.vm.offset.z, v.vm.offset.y - v.vm.lower * 14.0f, v.vm.offset.x};
+    const float swing = t.swing * (1.0f - t.recover);
+    Vec3 elbow = hand + lerp(lerp(Vec3{-7.0f, -7.5f, 2.5f}, Vec3{-3.0f, -10.0f, 2.5f}, t.raise), Vec3{-9.5f, -4.5f, 2.5f}, swing);
     Vec3 fwd = c.forward(), right = normalize(cross(fwd, Vec3{0, 1, 0})), up = cross(right, fwd);
     auto world = [&](const Vec3& p) { return c.pos + fwd * p.x + up * p.y + right * p.z; };
     Mat4 arm = limbTransform(world(elbow), world(hand), fwd * -1.0f + right * -0.4f);
     drawModel(s, models.get(MDL_FOREARM), arm, light, {1, 1, 1}, 0, 0, 0);
-    if (v.vm.throwMs < kThrowReleaseMs)
-        drawModel(s, models.get(MDL_GRENADE), arm * Mat4::translate({0.8f, -12.6f, 0}) * Mat4::rotateX(180), light, {1, 1, 1}, 0, 0, 0);
+    const bool next = v.vm.throwMs > kThrowReleaseMs + 120.0f;  // reaching for another one, out of view
+    if (v.vm.grenades > 0 && (v.vm.throwMs < kThrowReleaseMs || next))
+        drawModel(s, models.get(MDL_GRENADE), arm * Mat4::translate({0.8f, -12.9f, 0}) * Mat4::rotateX(180), light, {1, 1, 1}, 0, 0, 0);
 }
 
 void Renderer::drawViewModel(const SceneView& v) {
@@ -218,18 +234,36 @@ void Renderer::drawViewModel(const SceneView& v) {
     Vec3 up = cross(right, fwd);
     // Hip: grip low on the right, barrel converging slightly toward the crosshair. Aimed: the optic's
     // axis lies exactly on the view axis, so the gun moves straight back under recoil.
+    Vec3 light = world.lightAt(c.pos, styles_) + Vec3{1, 0.9f, 0.6f} * v.vm.flash;
+    if (v.vm.weapon == WP_GRENADE) {
+        drawGrenadeHand(*s, v, c, light);
+        s->set("uFullbright", 0.0f);
+        return;
+    }
+    const ReloadPose rl = reloadPose(v.vm.reload);
     const float scale = 0.85f, ads = v.vm.ads, hip = 1.0f - ads;
     const Vec3 optic = v.vm.weapon == WP_SNIPER ? kScopeEyepiece : kReflexCenter;
     const float opticDist = v.vm.weapon == WP_SNIPER ? 5.0f : 9.5f;
     Vec3 hipPos = Vec3{19.0f, -7.0f, 8.5f} + Vec3{v.vm.offset.z, v.vm.offset.y, v.vm.offset.x};  // forward, up, right
     Vec3 adsPos{opticDist - optic.x * scale, -optic.y * scale, -optic.z * scale};
     Vec3 at = lerp(hipPos, adsPos, ads);
-    Vec3 pos = c.pos + fwd * (at.x - v.vm.kick * (3.0f - 1.8f * ads)) + right * at.z + up * (at.y - v.vm.lower * 12.0f);
+    Vec3 pos = c.pos + fwd * (at.x - v.vm.kick * (3.0f - 1.8f * ads)) + right * at.z + up * (at.y - v.vm.lower * 12.0f + rl.tilt * 1.6f) - right * (rl.tilt * 2.2f);
     Mat4 m = Mat4::translate(pos) * Mat4::rotateY(c.yaw) * Mat4::rotateZ(c.pitch + v.vm.kick * 6.0f * hip) *
-             Mat4::rotateY(-4.0f * hip) * Mat4::scale({scale, scale, scale});
-    Vec3 light = world.lightAt(c.pos, styles_) + Vec3{1, 0.9f, 0.6f} * v.vm.flash;
-    if (v.vm.throwMs > 0) drawThrowingArm(*s, v, c, light);
+             Mat4::rotateZ(13.0f * rl.tilt) * Mat4::rotateX(26.0f * rl.tilt) * Mat4::rotateY(-4.0f * hip) * Mat4::scale({scale, scale, scale});
     drawModel(*s, models.get(ModelLibrary::weaponModel(v.vm.weapon)), m, light, {1, 1, 1}, 0, 0, 0);
+    const WeaponHold& hold = weaponHold(v.vm.weapon);
+    if (rl.magVisible)
+        drawModel(*s, models.get(ModelLibrary::magModel(v.vm.weapon)), m * Mat4::translate(hold.magTravel * rl.magOut), light, {1, 1, 1}, 0, 0, 0);
+    {  // both hands: right on the grip, left on the handguard or busy with the reload
+        Vec3 left = lerp(hold.guard, hold.mag + hold.magTravel * rl.magOut, rl.hand);
+        left = lerp(left, {2.0f - 3.5f * rl.bolt, 2.6f, -1.8f}, rl.action);
+        const Vec3 hands[2] = {m.transformPoint(left), m.transformPoint({-0.6f, -4.6f, 0.2f})};
+        const Vec3 reach[2] = {fwd * 0.62f + up * 0.62f + right * 0.48f, fwd * 0.72f + up * 0.6f - right * 0.34f};
+        const Vec3 front[2] = {right * -0.8f - up * 0.6f, right * 0.9f + up * 0.3f};
+        for (int i = 0; i < 2; ++i)
+            drawModel(*s, models.get(MDL_FOREARM), limbTransform(hands[i] - normalize(reach[i]) * rig::kForeArm, hands[i], front[i]), light,
+                      {1, 1, 1}, 0, 0, 0);
+    }
     if (v.vm.weapon == WP_NOISE) {
         // Nearly clear glass: the target must stay readable through it. The aiming point itself is
         // drawn by the HUD at the exact screen center, like the collimated dot of a real sight.
@@ -245,7 +279,7 @@ void Renderer::drawViewModel(const SceneView& v) {
         glDepthMask(GL_TRUE);
     }
     if (v.vm.weapon == WP_STATIC_RIFLE || v.vm.weapon == WP_CUTTER || v.vm.weapon == WP_SNIPER) {
-        float travel = v.vm.weapon == WP_SNIPER ? v.vm.bolt * 5.0f : std::min(v.vm.kick, 1.8f) * 2.5f;
+        float travel = v.vm.weapon == WP_SNIPER ? std::max(v.vm.bolt, rl.bolt) * 5.0f : std::min(v.vm.kick, 1.8f) * 2.5f + rl.bolt * 4.0f;
         Mat4 bolt = m * Mat4::translate({3.0f - travel, v.vm.weapon == WP_SNIPER ? 2.9f : 2.0f, 0.8f});
         drawModel(*s, models.get(MDL_WEAPON_BOLT), bolt, light, {1, 1, 1}, 0, 0, 0);
     }
@@ -288,7 +322,7 @@ void Renderer::renderScene(const SceneView& v) {
         ms->set("uViewProj", cam.viewProj());
         ms->set("uCamPos", cam.pos);
         ms->set("uTime", v.time);
-        ms->set("uSnap", quality.vertexSnap);
+        ms->set("uSnap", 0.0f);  // snapping makes small shapes jagged; only the world keeps it
         ms->set("uTex", 0);
         ms->set("uFullbright", 0.0f);
         ms->set("uAlpha", 1.0f);
@@ -326,6 +360,8 @@ void Renderer::renderScene(const SceneView& v) {
             else if (it.type == IT_AMMO_SHORTWAVE) tint = {1.0f, 0.35f, 0.12f};
             drawModel(*ms, models.get(ModelLibrary::itemModel(it.type)), m, world.lightAt(it.pos + Vec3{0, 16, 0}, styles_) + Vec3{0.2f, 0.2f, 0.2f},
                       tint, 0, 0, it.phase);
+            int w = it.type == IT_LAUNCHER ? WP_LAUNCHER : (it.type == IT_SNIPER ? WP_SNIPER : (it.type == IT_STATIC_RIFLE ? WP_STATIC_RIFLE : (it.type == IT_SHORTWAVE_CARBINE ? WP_CUTTER : -1)));
+            if (w >= 0) drawModel(*ms, models.get(ModelLibrary::magModel(w)), m, world.lightAt(it.pos + Vec3{0, 16, 0}, styles_) + Vec3{0.2f, 0.2f, 0.2f}, tint, 0, 0, it.phase);
         }
         for (const RenderProjectile& r : v.rockets) {
             if (r.grenade) {

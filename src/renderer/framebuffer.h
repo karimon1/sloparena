@@ -8,10 +8,12 @@ namespace da {
 class Framebuffer {
 public:
     ~Framebuffer() { destroy(); }
+    // Edge smoothing for targets with depth (the scene): samples per pixel, 1 = off.
+    static int sceneSamples;
     // Creates an RGBA8 color target (optionally with a depth renderbuffer).
     bool create(int w, int h, bool depth, bool nearest);
     void destroy();
-    void bind() const;
+    void bind() const;  // multisampled targets are resolved when their texture is next read
     static void bindDefault(int w, int h);
     void bindTexture(int unit) const;
     GLuint fbo() const { return fbo_; }
@@ -21,6 +23,8 @@ public:
 
 private:
     GLuint fbo_ = 0, tex_ = 0, depth_ = 0;
+    GLuint msFbo_ = 0, msColor_ = 0;
+    mutable bool unresolved_ = false;
     int w_ = 0, h_ = 0;
 };
 

@@ -1,5 +1,21 @@
 **SLOPARENA**: a fast multiplayer arena shooter set inside a late-90s broadcast that went wrong.
 
+### New in 1.5.0
+- **Not compatible with 1.4.0 or older.** The network protocol is now version 7; players and servers
+  must all update.
+- Magazines and reloading (R, or X on an Xbox controller), with animations in both views. An empty
+  magazine reloads by itself.
+- Weapons hit harder: the automatics need 4-5 body hits instead of 5-7, and armor absorbs 35% instead
+  of half. Hits have a heavier sound, a clearer marker, blood and a flinch.
+- Taking damage reddens the screen edge on the side it came from, with an arc toward the attacker.
+- The grenade is now weapon 6: select it and throw with the mouse. G no longer throws.
+- New TEST ROOM in the single player menu: every weapon, endless ammunition, bots on demand.
+- Bots: the two easiest levels are far more forgiving, fire in bursts and do not gang up on one person.
+  All levels settle their aim over time, avoid walls and ledges, reload, retreat when wounded, chase
+  and react to being shot.
+- Rounder characters and weapons, visible hands, smoothed edges (Settings > Video > EDGE SMOOTHING).
+- The cameras are gone from LONGWAVE.
+
 ### New in 1.4.0
 - **Not compatible with 1.3.0 or older.** The network protocol is now version 6; players and servers
   must all update.

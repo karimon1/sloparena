@@ -35,7 +35,7 @@ Every packet starts with a `MsgType` byte. All fields are little-endian and writ
 | Type | Dir | Channel | Contents |
 |---|---|---|---|
 | `C_Hello` (1) | C→S | reliable | magic `DAIR`, protocol version, name, reconnect token |
-| `C_Input` (2) | C→S | unreliable | 1–8 `UserCmd`s (seq, yaw, pitch, move, buttons incl. `BTN_AIM` and `BTN_GRENADE`, weapon, view time) |
+| `C_Input` (2) | C→S | unreliable | 1–8 `UserCmd`s (seq, yaw, pitch, move, buttons incl. `BTN_AIM` and `BTN_RELOAD`, weapon, view time) |
 | `C_Chat` (3) | C→S | reliable | text (sanitized to printable ASCII, max 120) |
 | `C_Command` (4) | C→S | reliable | restart / suicide / pause / unpause (permission-checked) |
 | `S_Welcome` (64) | S→C | reliable | client id, reconnect token, server name, map, limits, rules, server time |
@@ -100,16 +100,30 @@ All of this runs in `GameWorld` on the server; clients only display the result.
 ## Grenades
 
 * **Throw.** `stepThrow()` in `game_types.h` is the one timeline used by the server and by the
-  client's prediction: raise (260 ms), wait there while `BTN_GRENADE` is held, release at 340 ms,
+  client's prediction: raise (260 ms), wait there while `BTN_ATTACK` is held with the grenade selected, release at 340 ms,
   done at 700 ms. The snapshot carries each player's position on it (`throwMs`, one byte in 3 ms
   steps), so every client poses the arm from the server's state, also after joining mid-throw.
 * **Flight.** The server moves, bounces and detonates the grenade. Snapshots mark it with a kind
   byte. Because it curves, clients draw it between two snapshots and never extrapolate it.
 * **Damage.** Splash only: 130 at the center, 0 at 220 units, with a line-of-sight check.
 
+## Magazines
+
+The snapshot carries the receiver's total rounds and loaded rounds per weapon and the time into its
+reload. The server decides when a reload starts (`BTN_RELOAD`, or an empty magazine) and ends; changing
+weapons cancels it. The client predicts the same steps, subtracts its unconfirmed shots from the
+magazine so it never shows a shot the server will not fire, and follows the server's clock once the
+command that started the reload is acknowledged. Every player entry has the reload progress (one byte),
+which drives the animation others see.
+
+## Test room
+
+Commands 5-7 (`AddTarget`, `AddFighter`, `ClearBots`) are ignored unless the server runs in sandbox
+mode, which only the single-player test room turns on.
+
 ## Events
 
-Each event is `type, a, b, c, flags, p0`, and `Shot` also carries `p1`. `flags` bit 0 is
+Each event is `type, a, b, c, flags, p0`, and `Shot` and `Pain` also carry `p1`. `flags` bit 0 is
 `EVF_HEADSHOT`; any other bit makes the message malformed.
 
 | Event | a | b | c | flags |
@@ -117,9 +131,12 @@ Each event is `type, a, b, c, flags, p0`, and `Shot` also carries `p1`. `flags` 
 | `Shot` | shooter | 0 miss, 1 player, 2 world | weapon | headshot |
 | `Hit` | attacker | victim | damage before armor | headshot |
 | `Kill` | killer (255 = world) | victim | weapon, 5 = grenade | headshot |
+| `Pain` | victim | attacker (255 = world) | damage before armor | - |
 | `GrenadeThrow` | thrower | - | - | - |
 | `GrenadeBounce` | owner | - | impact speed | - |
 | `Explosion` | owner | 0 mortar, 1 grenade | - | - |
+
+`Pain.p1` is a point toward the source of the damage; the client reddens that edge of the screen.
 
 Events are broadcast reliably, so every client gets the same zone, damage and kill.
 
@@ -127,6 +144,7 @@ Events are broadcast reliably, so every client gets the same zone, damage and ki
 
 | Version | Game | Change |
 |---|---|---|
+| 7 | 1.5.0 | magazines and reload progress, `BTN_RELOAD` in place of `BTN_GRENADE`, grenade is weapon slot 5, `Pain` carries attacker, damage and direction, test room commands |
 | 6 | 1.4.0 | grenades: `BTN_GRENADE`, grenade count, `throwMs` per player, projectile kind, two new events |
 | 5 | 1.3.0 | event `flags` byte (headshots), one `Shot` event for all hitscan weapons, `BTN_AIM`, weapon slot 2 is now a sniper rifle |
 | 4 | 1.2.0 | ammo for five weapons in snapshots |
@@ -145,7 +163,7 @@ Events are broadcast reliably, so every client gets the same zone, damage and ki
   the weapon must be owned, and the refire timer is server-side.
 * **Hello rules.** Messages before `C_Hello`, or a duplicate hello, are strikes. A protocol
   version mismatch is rejected with a reason.
-  The current version is **6** (game 1.4.0). It is incompatible with version 5 (1.3.0) and older in
+  The current version is **7** (game 1.5.0). It is incompatible with version 6 (1.4.0) and older in
   both directions; see "Protocol history".
 * **Text sanitizing.** Names and chat are stripped to printable ASCII and length-limited.
   Duplicate names get a suffix.

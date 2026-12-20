@@ -20,7 +20,7 @@ enum Buttons : uint8_t {
     BTN_CROUCH = 1 << 2,
     BTN_USE = 1 << 3,
     BTN_AIM = 1 << 4,  // optic raised (weapon accuracy only; no effect on movement)
-    BTN_GRENADE = 1 << 5,  // hold: arm raised, let go: throw
+    BTN_RELOAD = 1 << 5,
 };
 
 // One tick of player input.

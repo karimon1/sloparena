@@ -42,6 +42,7 @@ struct RemotePlayerView {
     Vec3 origin, velocity;
     float yaw = 0, pitch = 0;
     float throwMs = 0;
+    float reload = 0;
 };
 
 struct ProjectileView {
@@ -87,6 +88,9 @@ public:
     const PlayerMove& localMove() const { return pred_; }
     const SnapshotMsg& lastSnapshot() const { return last_; }
     float localThrowMs() const;  // own grenade throw (predicted), 0 = none
+    int localMag() const;        // rounds in the held magazine (predicted)
+    float localReload() const;   // own reload 0..1 (predicted), 0 = none
+    int heldWeapon() const { return lastWeapon_; }
     bool localAlive() const { return last_.selfAlive != 0; }
     bool spawnedSinceLastQuery();  // true once after each respawn (for view snap)
     float spawnYaw() const { return last_.selfYaw; }
@@ -169,6 +173,9 @@ private:
     float weaponReadyMs_ = 0;
     float throwMs_ = 0, throwPrevMs_ = 0;
     uint8_t lastWeapon_ = 0;
+    float reloadMs_ = 0, reloadPrevMs_ = 0;
+    uint32_t reloadSeq_ = 0;             // command that last started or ended the predicted reload
+    std::deque<uint32_t> shotSeqs_;      // predicted shots the server has not confirmed yet
 
     // snapshots
     SnapshotMsg last_;

@@ -2,6 +2,7 @@
 // for single player (bound to localhost). The client never simulates authoritative state.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -34,6 +35,7 @@ struct ServerConfig {
     int snapRate = 30;
     bool allowClientRestart = false;
     bool allowPause = false;
+    bool sandbox = false;  // test room: clients may add and remove bots
     int reconnectGraceSec = 120;
     int maxBadPackets = 20;
 
@@ -64,6 +66,7 @@ public:
     void kick(int playerId, const std::string& reason);
     void addBot(int skill);
     void removeBot();
+    void setBotSkill(int skill) { cfg_.botSkill = std::clamp(skill, 1, 5); }  // for bots added from now on
 
     // Raw UDP intercept for server-browser queries.
     int handleIntercept(ENetHost* host);
@@ -98,6 +101,7 @@ private:
     void sendScores();
     ClientConn* conn(ENetPeer* peer);
     void ensureBotCount();
+    void addTarget(int playerId);  // a bot that stands still where the player looks
     void broadcastChat(const std::string& text);
 
     ServerConfig cfg_;

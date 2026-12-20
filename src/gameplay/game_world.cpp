@@ -73,10 +73,20 @@ void GameWorld::removePlayer(int id) {
     scoreDirty_ = true;
 }
 
+void GameWorld::placePlayer(int id, const Vec3& pos, float yaw) {
+    Player& p = players_[id];
+    p.fixedSpawn = true;
+    p.fixedPos = pos;
+    p.fixedYaw = yaw;
+    spawnPlayer(id);
+}
+
 int GameWorld::pickSpawn(int id) {
     const auto& spawns = map_->spawns;
     std::vector<std::pair<float, int>> scored;
     for (int s = 0; s < (int)spawns.size(); ++s) {
+        // test room: people start at the near end (first half of the list), fighting bots at the far end
+        if (rules_.sandbox && spawns.size() > 1 && (s * 2 >= (int)spawns.size()) != players_[id].isBot) continue;
         float best = 1e9f;
         bool blocked = false;
         for (int j = 0; j < kMaxPlayers; ++j) {
@@ -96,7 +106,8 @@ int GameWorld::pickSpawn(int id) {
 
 void GameWorld::spawnPlayer(int id) {
     Player& p = players_[id];
-    const MapSpawn& s = map_->spawns[pickSpawn(id)];
+    const MapSpawn s = p.fixedSpawn ? MapSpawn{p.fixedPos, p.fixedYaw} : map_->spawns[pickSpawn(id)];
+    const bool loaded = rules_.sandbox && !p.isBot;
     p.pm = PlayerMove{};
     p.pm.origin = s.pos;
     p.yaw = s.yaw;
@@ -105,16 +116,19 @@ void GameWorld::spawnPlayer(int id) {
     p.armor = 0;
     p.alive = true;
     p.weapon = WP_NOISE;
-    p.hasWeapon[WP_NOISE] = true;
-    for (int w = 1; w < WP_COUNT; ++w) p.hasWeapon[w] = false;
-    for (int w = 0; w < WP_COUNT; ++w) p.ammo[w] = weaponDef(w).startAmmo;
+    p.prevWeapon = WP_NOISE;
+    for (int w = 0; w < WP_COUNT; ++w) {
+        p.ammo[w] = loaded ? weaponDef(w).maxAmmo : weaponDef(w).startAmmo;
+        p.hasWeapon[w] = p.ammo[w] > 0;
+        p.mag[w] = fullMag(w, p.ammo[w]);
+    }
+    p.reloadMs = 0;
     p.weaponReadyMs = 300;
     p.autoSpread = 0;
     p.aimMs = 0;
-    p.grenades = kGrenadeStart;
     p.throwMs = 0;
     p.respawnMs = 0;
-    p.spawnProtectMs = kSpawnProtectMs;
+    p.spawnProtectMs = p.fixedSpawn ? 0 : kSpawnProtectMs;
     p.lastAttacker = -1;
     p.spawnCount++;
     p.history.clear();
@@ -136,7 +150,7 @@ void GameWorld::restartMatch() {
         players_[i].frags = players_[i].deaths = 0;
         spawnPlayer(i);
     }
-    setState(MatchState::Warmup);
+    setState(rules_.sandbox ? MatchState::Live : MatchState::Warmup);
 }
 
 bool GameWorld::visible(const Vec3& a, const Vec3& b) const {
@@ -184,22 +198,50 @@ void GameWorld::runPlayerCmd(int id, const UserCmd& cmdIn) {
     // (an empty weapon is not re-selected while firing, or the out-of-ammo fallback below would be
     // undone by the client's still-old selection on the very next command)
     bool emptyWish = cmd.weapon < WP_COUNT && p.ammo[cmd.weapon] <= 0 && (cmd.buttons & BTN_ATTACK);
-    if (cmd.weapon < WP_COUNT && cmd.weapon != p.weapon && p.hasWeapon[cmd.weapon] && !emptyWish) {
+    // putting the grenade away cancels the throw until the arm starts to swing
+    const bool swinging = p.throwMs > kThrowRaiseMs;
+    if (cmd.weapon < WP_COUNT && cmd.weapon != p.weapon && p.hasWeapon[cmd.weapon] && !emptyWish && !swinging) {
+        if (p.weapon != WP_GRENADE) p.prevWeapon = p.weapon;
         p.weapon = cmd.weapon;
-        p.aimMs = 0;
+        p.aimMs = p.reloadMs = p.throwMs = 0;
         p.weaponReadyMs = std::max(p.weaponReadyMs, 200.0f);
     }
     p.weaponReadyMs = std::max(-kTickMs, p.weaponReadyMs - kTickMs);
     p.autoSpread = std::max(0.0f, p.autoSpread - 0.00015f);
     if (matchState_ == MatchState::Intermission) p.throwMs = 0;
-    if (stepThrow(p.throwMs, cmd.buttons & BTN_GRENADE, p.grenades > 0 && matchState_ != MatchState::Intermission, kTickMs))
-        throwGrenade(id);
-    p.aimMs = (cmd.buttons & BTN_AIM) && p.throwMs <= 0 && weaponHasOptic(p.weapon) ? std::min(kAimTimeMs, p.aimMs + kTickMs) : 0.0f;
+    if (p.weapon == WP_GRENADE) {
+        const bool throwing = p.throwMs > 0;
+        if (stepThrow(p.throwMs, cmd.buttons & BTN_ATTACK,
+                      p.ammo[WP_GRENADE] > 0 && p.weaponReadyMs <= 0 && matchState_ != MatchState::Intermission, kTickMs))
+            throwGrenade(id);
+        if (p.throwMs <= 0 && p.ammo[WP_GRENADE] <= 0) {  // that was the last one
+            p.hasWeapon[WP_GRENADE] = false;
+            p.weapon = p.hasWeapon[p.prevWeapon] ? p.prevWeapon : (uint8_t)WP_NOISE;
+            p.weaponReadyMs = 200.0f;
+        }
+        p.firedThisTick = false;
+        if (throwing || p.weapon == WP_GRENADE) {
+            p.aimMs = 0;
+            touchItems(id);
+            return;
+        }
+    }
+    if (p.reloadMs > 0) {
+        p.reloadMs += kTickMs;
+        if (p.reloadMs >= (float)weaponDef(p.weapon).reloadMs) {
+            p.reloadMs = 0;
+            p.mag[p.weapon] = fullMag(p.weapon, p.ammo[p.weapon]);
+        }
+    } else if (canReload(p.weapon, p.mag[p.weapon], p.ammo[p.weapon]) && matchState_ != MatchState::Intermission &&
+               ((cmd.buttons & BTN_RELOAD) || (p.mag[p.weapon] <= 0 && p.weaponReadyMs <= 0))) {
+        p.reloadMs = kTickMs;
+    }
+    p.aimMs = (cmd.buttons & BTN_AIM) && p.reloadMs <= 0 && weaponHasOptic(p.weapon) ? std::min(kAimTimeMs, p.aimMs + kTickMs) : 0.0f;
     p.firedThisTick = false;
-    if ((cmd.buttons & BTN_ATTACK) && p.weaponReadyMs <= 0 && p.throwMs <= 0 && matchState_ != MatchState::Intermission) {
-        if (p.ammo[p.weapon] > 0) {
+    if ((cmd.buttons & BTN_ATTACK) && p.weaponReadyMs <= 0 && p.reloadMs <= 0 && matchState_ != MatchState::Intermission) {
+        if (p.mag[p.weapon] > 0) {
             fireWeapon(id, cmd);
-        } else {
+        } else if (p.ammo[p.weapon] <= 0) {
             // out of ammo: fall back to best weapon with ammo
             // Preserve the familiar fallback order: starter, precision rifle, mortar, then automatics.
             const int fallback[] = {WP_NOISE, WP_SNIPER, WP_LAUNCHER, WP_STATIC_RIFLE, WP_CUTTER};
@@ -213,7 +255,8 @@ void GameWorld::runPlayerCmd(int id, const UserCmd& cmdIn) {
 void GameWorld::fireWeapon(int id, const UserCmd& cmd) {
     Player& p = players_[id];
     const WeaponDef& def = weaponDef(p.weapon);
-    p.ammo[p.weapon]--;
+    p.mag[p.weapon]--;
+    if (!(rules_.sandbox && !p.isBot)) p.ammo[p.weapon]--;
     p.weaponReadyMs += def.refireMs;
     p.firedThisTick = true;
     if (p.spawnProtectMs > 0) p.spawnProtectMs = 0;  // firing ends spawn protection
@@ -243,7 +286,7 @@ void GameWorld::fireWeapon(int id, const UserCmd& cmd) {
 
 void GameWorld::throwGrenade(int id) {
     Player& p = players_[id];
-    p.grenades--;
+    if (!(rules_.sandbox && !p.isBot)) p.ammo[WP_GRENADE]--;
     p.spawnProtectMs = std::min(p.spawnProtectMs, 0);  // attacking ends spawn protection
     const Vec3 half{kGrenadeRadius, kGrenadeRadius, kGrenadeRadius};
     Vec3 hand = p.eye() + anglesToForward(p.yaw, p.pitch) * 16.0f + yawToRight(p.yaw) * 7.0f + Vec3{0, 5, 0};
@@ -265,7 +308,7 @@ bool GameWorld::moveGrenade(Projectile& pr, int dtMs) {
         int owner = pr.owner == 255 ? -1 : pr.owner;
         emit({EventType::Explosion, pr.owner, 1, 0, pr.pos, {}});
         // measured from just above the floor, so a small step does not shield anyone
-        radiusDamage(pr.pos + Vec3{0, 4, 0}, owner, -1, kGrenadeSplashDamage, kGrenadeSplashRadius, kKillGrenade);
+        radiusDamage(pr.pos + Vec3{0, 4, 0}, owner, -1, kGrenadeSplashDamage, kGrenadeSplashRadius, WP_GRENADE);
         return false;
     }
     if (pr.resting) return true;
@@ -373,8 +416,9 @@ void GameWorld::damage(int victim, int attacker, int amount, const Vec3& dir, fl
     v.armor -= save;
     v.health -= amount - save;
     if (attacker >= 0) v.lastAttacker = attacker;
+    if (attacker >= 0 && attacker != victim) v.lastHurtMs = timeMs_;
     if (attacker >= 0 && attacker != victim) emit({EventType::Hit, (uint8_t)attacker, (uint8_t)victim, (int16_t)amount, v.pm.origin, {}, (uint8_t)(head ? EVF_HEADSHOT : 0)});
-    emit({EventType::Pain, (uint8_t)victim, 0, (int16_t)v.health, v.pm.origin, {}});
+    emit({EventType::Pain, (uint8_t)victim, (uint8_t)(attacker < 0 ? 255 : attacker), (int16_t)amount, v.pm.origin, v.pm.origin - dir * 64.0f});
     if (v.health <= 0) killPlayer(victim, attacker, weapon, head);
 }
 
@@ -384,7 +428,7 @@ void GameWorld::killPlayer(int id, int attacker, int weapon, bool head) {
     v.alive = false;
     v.health = std::min(v.health, 0);
     v.pm.flags |= PMF_DEAD;
-    v.throwMs = 0;
+    v.throwMs = v.reloadMs = 0;
     v.respawnMs = 0;
     v.deaths++;
     if (attacker >= 0 && attacker != id && attacker < kMaxPlayers && players_[attacker].active) {
@@ -441,7 +485,8 @@ void GameWorld::touchItems(int id) {
                     bool had = p.hasWeapon[w];
                     p.hasWeapon[w] = true;
                     p.ammo[w] = std::min(weaponDef(w).maxAmmo, p.ammo[w] + weaponDef(w).pickupAmmo);
-                    if (!had && p.isBot) p.weapon = (uint8_t)w;
+                    if (!had) p.mag[w] = fullMag(w, p.ammo[w]);
+                    if (!had && p.isBot && p.throwMs <= 0) { p.weapon = (uint8_t)w; p.reloadMs = 0; }
                     taken = true;
                 }
                 break;
@@ -459,7 +504,11 @@ void GameWorld::touchItems(int id) {
                 break;
             }
             case IT_GRENADES:
-                if (p.grenades < kGrenadeMax) { p.grenades = std::min(kGrenadeMax, p.grenades + kGrenadePickup); taken = true; }
+                if (p.ammo[WP_GRENADE] < weaponDef(WP_GRENADE).maxAmmo) {
+                    p.ammo[WP_GRENADE] = std::min(weaponDef(WP_GRENADE).maxAmmo, p.ammo[WP_GRENADE] + weaponDef(WP_GRENADE).pickupAmmo);
+                    p.hasWeapon[WP_GRENADE] = true;
+                    taken = true;
+                }
                 break;
         }
         if (taken) {

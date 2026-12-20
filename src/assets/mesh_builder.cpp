@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <sstream>
+#include <unordered_map>
 
 namespace da {
 
@@ -54,6 +55,65 @@ void MeshBuilder::box(const Vec3& mn, const Vec3& mx) {
     quad(p[5], p[1], p[2], p[6]);  // +X
     quad(p[3], p[7], p[6], p[2]);  // +Y
     quad(p[0], p[1], p[5], p[4]);  // -Y
+}
+
+void MeshBuilder::bevelBox(const Vec3& mn, const Vec3& mx, float bevel, float wear) {
+    const Vec3 mid = (mn + mx) * 0.5f, half = (mx - mn) * 0.5f;
+    const float h[3] = {half.x, half.y, half.z};
+    const float b = std::min(bevel, 0.45f * std::min(h[0], std::min(h[1], h[2])) * 2.0f);
+    // the corner (sign bits in c) as seen on the face of one axis: full out there, inset on the others
+    auto corner = [&](int c, int axis) {
+        float v[3];
+        for (int i = 0; i < 3; ++i) v[i] = ((c >> i) & 1 ? 1.0f : -1.0f) * (h[i] - (i == axis ? 0.0f : b));
+        return mid + Vec3{v[0], v[1], v[2]};
+    };
+    auto out = [&](const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& p3) {
+        Vec3 center = (p0 + p1 + p2 + p3) * 0.25f;
+        if (dot(cross(p1 - p0, p2 - p0), center - mid) > 0) quad(p0, p1, p2, p3);
+        else quad(p3, p2, p1, p0);
+    };
+    const Vec4 base = color_;
+    const Vec4 edge{std::min(1.0f, base.x * wear), std::min(1.0f, base.y * wear), std::min(1.0f, base.z * wear), base.w};
+    for (int a = 0; a < 3; ++a) {
+        const int u = (a + 1) % 3, v = (a + 2) % 3;
+        for (int s = 0; s < 2; ++s) {
+            const int c = s << a;
+            out(corner(c, a), corner(c | 1 << u, a), corner(c | 1 << u | 1 << v, a), corner(c | 1 << v, a));
+        }
+        color_ = edge;
+        for (int k = 0; k < 4; ++k) {  // the four edges running along axis a join the faces of u and v
+            const int c = (k & 1) << u | (k >> 1) << v;
+            out(corner(c, u), corner(c | 1 << a, u), corner(c | 1 << a, v), corner(c, v));
+        }
+        color_ = base;
+    }
+    color_ = edge;
+    for (int c = 0; c < 8; ++c) {
+        Vec3 x = corner(c, 0), y = corner(c, 1), z = corner(c, 2);
+        if (dot(cross(y - x, z - x), x - mid) > 0) tri(x, y, z);
+        else tri(x, z, y);
+    }
+    color_ = base;
+}
+
+void MeshBuilder::smooth(float creaseDeg) {
+    const float limit = std::cos(creaseDeg * kDeg2Rad);
+    auto key = [](const Vec3& p) {
+        auto q = [](float v) { return (uint64_t)((int64_t)std::lround(v * 200.0f) & 0x1FFFFF); };
+        return q(p.x) << 42 | q(p.y) << 21 | q(p.z);
+    };
+    std::unordered_map<uint64_t, std::vector<Vec3>> faces;  // area-weighted face normals at each point
+    for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+        const Vec3 &a = verts[indices[i]].p, &b = verts[indices[i + 1]].p, &c = verts[indices[i + 2]].p;
+        Vec3 n = cross(b - a, c - a);
+        for (int k = 0; k < 3; ++k) faces[key(verts[indices[i + k]].p)].push_back(n);
+    }
+    for (MVertex& v : verts) {
+        Vec3 sum{};
+        for (const Vec3& n : faces[key(v.p)])
+            if (dot(normalize(n), v.n) > limit) sum += n;
+        if (lengthSq(sum) > 1e-12f) v.n = normalize(sum);
+    }
 }
 
 void MeshBuilder::cylinder(const Vec3& base, float r, float h, int seg, bool caps, float topR) {

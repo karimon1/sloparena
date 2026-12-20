@@ -49,12 +49,14 @@ private:
         float hitFlash = 0;
         float deadSince = -1;
         RigAnim anim;
+        float reload = 0;
         float stepAccum = 0;
         bool wasAlive = true;
         bool wasOnGround = true;
     };
     void handleEvent(const GameEvent& e, ClientSession& s, float time);
     void handleLocal(const LocalEvent& e, ClientSession& s);
+    void reloadSounds(float before, float now, const Vec3* at);
     void centerMsg(const std::string& t, const std::string& sub, float dur, Vec4 color);
     Vec3 muzzlePos(int weapon) const;  // own gun, matching the first-person model
     Vec3 eyePos_;
@@ -88,8 +90,18 @@ private:
     float nameAge_ = 99;     // time since the held weapon changed
     float recoilVelocity_ = 0;
     float damageFx_ = 0, flashFx_ = 0, glitchFx_ = 0, shake_ = 0, deathFx_ = 0;
-    float hitMarker_ = 0, damageDir_ = 0;
-    bool hitMarkerHead_ = false;
+    float hitMarker_ = 0;
+    bool hitMarkerHead_ = false, hitMarkerKill_ = false;
+    float hurtEdge_[4] = {};
+    struct HurtFrom {
+        float yaw, strength;  // world direction of the attacker
+    };
+    std::deque<HurtFrom> hurtFrom_;
+    float reloadBefore_ = 0;
+    // test room read-out: what the current target has taken
+    int testVictim_ = -1, testDealt_ = 0, testHits_ = 0;
+    float testFirst_ = 0, testLast_ = -99;
+    std::string testLine_;
     float stepAccum_ = 0;
     float rollSmooth_ = 0;
     int lastHealth_ = 100;

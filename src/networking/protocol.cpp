@@ -129,7 +129,7 @@ std::optional<std::vector<UserCmd>> readInput(ByteReader& r) {
         if (r.fail()) return std::nullopt;
         if (std::fabs(c.yaw) > 100000.0f || std::fabs(c.pitch) > 1000.0f) return std::nullopt;
         if (c.weapon >= WP_COUNT) return std::nullopt;
-        c.buttons &= (BTN_JUMP | BTN_ATTACK | BTN_CROUCH | BTN_USE | BTN_AIM | BTN_GRENADE);
+        c.buttons &= (BTN_JUMP | BTN_ATTACK | BTN_CROUCH | BTN_USE | BTN_AIM | BTN_RELOAD);
     }
     if (!r.atEnd()) return std::nullopt;
     for (size_t i = 1; i < cmds.size(); ++i)
@@ -156,7 +156,8 @@ void writeSnapshot(ByteWriter& w, const SnapshotMsg& m) {
     w.u8(m.weapon);
     w.u8(m.weaponMask);
     for (int i = 0; i < WP_COUNT; ++i) w.u16(m.ammo[i]);
-    w.u8(m.grenades);
+    for (int i = 0; i < WP_COUNT; ++i) w.u8(m.mag[i]);
+    w.u16(m.reloadMs);
     w.u8(m.selfAlive);
     w.u8(m.selfSpawnCount);
     w.u16(m.respawnMs);
@@ -172,6 +173,7 @@ void writeSnapshot(ByteWriter& w, const SnapshotMsg& m) {
         w.angle16(p.yaw);
         w.i16((int16_t)std::lround(clampf(p.pitch, -90, 90) * 100.0f));
         w.u8((uint8_t)std::ceil(clampf(p.throwMs, 0, kThrowTotalMs) / kThrowStepMs));
+        w.u8((uint8_t)std::ceil(clampf(p.reload, 0, 1) * 255.0f));
     }
     size_t np = std::min<size_t>(m.projectiles.size(), kMaxProjectiles);
     w.u8((uint8_t)np);
@@ -205,7 +207,8 @@ std::optional<SnapshotMsg> readSnapshot(ByteReader& r) {
     m.weapon = r.u8();
     m.weaponMask = r.u8();
     for (int i = 0; i < WP_COUNT; ++i) m.ammo[i] = r.u16();
-    m.grenades = r.u8();
+    for (int i = 0; i < WP_COUNT; ++i) m.mag[i] = r.u8();
+    m.reloadMs = r.u16();
     m.selfAlive = r.u8();
     m.selfSpawnCount = r.u8();
     m.respawnMs = r.u16();
@@ -223,6 +226,7 @@ std::optional<SnapshotMsg> readSnapshot(ByteReader& r) {
         p.yaw = r.angle16();
         p.pitch = r.i16() / 100.0f;
         p.throwMs = r.u8() * kThrowStepMs;
+        p.reload = r.u8() / 255.0f;
         if (p.throwMs >= kThrowTotalMs + kThrowStepMs) return std::nullopt;
         if (p.id >= kMaxPlayers || p.weapon >= WP_COUNT) return std::nullopt;
     }
@@ -256,7 +260,7 @@ void writeEvents(ByteWriter& w, const std::vector<GameEvent>& ev) {
         w.i16(e.c);
         w.vec3(e.p0);
         w.u8(e.flags);
-        if (e.type == EventType::Shot) w.vec3(e.p1);
+        if (e.type == EventType::Shot || e.type == EventType::Pain) w.vec3(e.p1);
     }
 }
 
@@ -274,7 +278,7 @@ std::optional<std::vector<GameEvent>> readEvents(ByteReader& r) {
         e.p0 = r.vec3();
         e.flags = r.u8();
         if (e.flags & ~EVF_HEADSHOT) return std::nullopt;
-        if (e.type == EventType::Shot) e.p1 = r.vec3();
+        if (e.type == EventType::Shot || e.type == EventType::Pain) e.p1 = r.vec3();
         if (r.fail()) return std::nullopt;
     }
     if (!r.atEnd()) return std::nullopt;
@@ -335,7 +339,7 @@ void writeCommand(ByteWriter& w, ClientCommand c) {
 
 std::optional<ClientCommand> readCommand(ByteReader& r) {
     uint8_t c = r.u8();
-    if (r.fail() || !r.atEnd() || c < 1 || c > 4) return std::nullopt;
+    if (r.fail() || !r.atEnd() || c < 1 || c > (uint8_t)ClientCommand::ClearBots) return std::nullopt;
     return (ClientCommand)c;
 }
 

@@ -16,6 +16,7 @@ public:
     Bot(int playerId, int skill, uint64_t seed);
     int playerId() const { return id_; }
     int skill() const { return skill_; }
+    void setTarget() { still_ = true; }  // test room: stands still and never fights
     UserCmd think(const GameWorld& world, const NavGraph& nav);
 
 private:
@@ -26,11 +27,13 @@ private:
         uint32_t lastSeenMs = 0;
     };
 
+    void setPath(const GameWorld& world, const NavGraph& nav, const Player& self, int node);
     void chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& self);
     void updateTarget(const GameWorld& world, const Player& self);
     Vec3 followPath(const GameWorld& world, const NavGraph& nav, const Player& self, bool& wantJump);
     bool planThrow(const GameWorld& world, const Player& self, bool visible);
-    int chooseWeapon(const Player& self, float dist) const;
+    int chooseWeapon(const Player& self, float dist, uint32_t now);
+    bool canStep(const GameWorld& world, const Player& self, const Vec3& dir) const;  // no wall, drop or sludge there
 
     int id_;
     int skill_;
@@ -46,13 +49,21 @@ private:
 
     Target target_;
     float aimYaw_ = 0, aimPitch_ = 0;
-    float aimErrYaw_ = 0, aimErrPitch_ = 0;
+    float aimErrYaw_ = 0, aimErrPitch_ = 0;    // current miss, sliding toward...
+    float errGoalYaw_ = 0, errGoalPitch_ = 0;  // ...this one
     uint32_t nextAimErrMs_ = 0;
     int strafeDir_ = 1;
     uint32_t nextStrafeFlipMs_ = 0;
     uint32_t nextJumpMs_ = 0;
     Vec3 throwAt_;
     uint32_t nextThrowMs_ = 0;
+    bool throwing_ = false, armUp_ = false;
+    uint32_t throwStartMs_ = 0;
+    uint32_t burstEndMs_ = 0, nextBurstMs_ = 0;
+    uint32_t nextWeaponMs_ = 0;
+    int weapon_ = WP_NOISE;
+    bool sawTarget_ = false, fleeing_ = false;
+    bool still_ = false;
     uint8_t lastSpawnCount_ = 255;
 };
 

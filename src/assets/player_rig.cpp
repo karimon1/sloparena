@@ -43,6 +43,31 @@ ThrowPose throwPose(float ms) {
     return {ease(0, kThrowRaiseMs), ease(kThrowRaiseMs, kThrowReleaseMs + 70.0f), ease(kThrowReleaseMs + 110.0f, kThrowTotalMs)};
 }
 
+ReloadPose reloadPose(float t) {
+    ReloadPose p;
+    if (t <= 0 || t >= 1) return p;
+    auto ease = [&](float from, float to) {
+        float k = saturate((t - from) / (to - from));
+        return k * k * (3.0f - 2.0f * k);
+    };
+    p.tilt = ease(0, 0.14f) * (1.0f - ease(0.88f, 1.0f));
+    p.hand = ease(0.04f, 0.18f) * (1.0f - ease(0.68f, 0.78f));
+    p.magOut = t < 0.5f ? ease(kReloadMagOut, 0.4f) : 1.0f - ease(0.46f, kReloadMagIn + 0.02f);
+    p.magVisible = t < 0.39f || t > 0.47f;
+    p.action = ease(0.70f, 0.79f) * (1.0f - ease(0.88f, 0.97f));
+    p.bolt = std::sin(kPi * saturate((t - 0.78f) / 0.1f));
+    return p;
+}
+
+const WeaponHold& weaponHold(int w) {
+    static const WeaponHold holds[WP_COUNT] = {
+        {{12.0f, -2.4f, -0.4f}, {4.4f, -6.6f, 0}, {-1, -15, -2}},     {{7.0f, -3.4f, -1.0f}, {-9.0f, 0.2f, 0}, {-15, -5, -3}},
+        {{11.0f, -2.6f, -0.4f}, {3.5f, -4.6f, 0}, {-1, -14, -2}},     {{13.0f, -2.2f, -0.4f}, {5.4f, -8.6f, 0}, {-3, -15, -2}},
+        {{10.0f, -4.6f, -0.4f}, {4.2f, -7.6f, 0}, {-1, -15, -2}},     {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}},
+    };
+    return holds[w < 0 || w >= WP_COUNT ? 0 : w];
+}
+
 void RigAnim::update(float dt, const Vec3& v, float yaw, bool onGround, bool crouched) {
     float speed = std::sqrt(v.x * v.x + v.z * v.z);
     phase = std::fmod(phase + dt * speed / kUnitsPerRadian, 2.0f * kPi);
@@ -67,16 +92,18 @@ RigPose poseRig(const RigAnim& a, float pitch, float time, float seed) {
     const ThrowPose th = throwPose(a.throwMs);
     const float coil = (th.raise - 2.4f * th.swing) * (1.0f - th.recover);
 
-    float lean = 7.0f * a.fwd * (1.0f - a.crouch) + 24.0f * a.crouch - 7.0f * coil;
+    const bool grenade = a.weapon == WP_GRENADE;
+    p.reload = reloadPose(a.reload);
+    float lean = -9.0f * a.flinch + 7.0f * a.fwd * (1.0f - a.crouch) + 24.0f * a.crouch - 7.0f * coil;
     float spine = kNeckY - kHipY;
     float neckY = lerpf(kNeckY, 29.5f, a.crouch) - move * (1.0f - a.crouch) * (0.6f + 0.9f * std::fabs(std::cos(a.phase)));
     // The hips move back as the body leans so that the head stays over the head hit volume.
     Vec3 hips{-spine * std::sin(lean * kDeg2Rad), neckY - spine * std::cos(lean * kDeg2Rad) - 0.15f + breath * 0.12f, shift * 0.9f};
     const float twist = 24.0f;  // bladed stance: left shoulder leads, toward the handguard
     p.torso = Mat4::translate(hips) * Mat4::rotateZ(-lean) * Mat4::rotateX(-shift * 1.6f + a.side * 4.0f) *
-              Mat4::rotateY(twist + 20.0f * coil + breath * 0.8f + a.fwd * std::cos(a.phase) * 5.0f) * Mat4::translate({0, -kHipY, 0});
+              Mat4::rotateY((grenade ? 8.0f : twist) + 20.0f * coil + 10.0f * a.flinch + breath * 0.8f + a.fwd * std::cos(a.phase) * 5.0f) * Mat4::translate({0, -kHipY, 0});
     Vec3 neck = p.torso.transformPoint({0, kNeckY, 0});
-    p.head = Mat4::translate(neck) * Mat4::rotateY(shift * 2.5f) * Mat4::rotateZ(pitch * 0.55f + breath * 0.7f) *
+    p.head = Mat4::translate(neck) * Mat4::rotateY(shift * 2.5f) * Mat4::rotateZ(pitch * 0.55f + breath * 0.7f + 14.0f * a.flinch - 10.0f * p.reload.tilt) *
              Mat4::translate({0, -kNeckY, 0});
 
     for (int i = 0; i < 2; ++i) {
@@ -99,8 +126,15 @@ RigPose poseRig(const RigAnim& a, float pitch, float time, float seed) {
     // the weapon follows the view pitch; both hands stay on it
     Mat4 aim = Mat4::translate({neck.x, neck.y - 5.5f + breath * 0.25f, 4.6f}) * Mat4::translate({-1.0f * th.active(), -4.0f * th.active(), -3.0f * th.active()}) *
                Mat4::rotateZ(pitch * (1.0f - 0.7f * th.active()) - 22.0f * th.active());
-    p.weapon = aim * Mat4::translate({10.5f, 0.2f, 0});
-    Vec3 grip[2] = {p.weapon.transformPoint({8.0f, -1.8f, -0.6f}), p.weapon.transformPoint({-0.5f, -4.0f, 0.3f})};
+    p.weapon = aim * Mat4::translate({10.5f, 0.2f, 0}) * Mat4::rotateZ(16.0f * p.reload.tilt) * Mat4::rotateX(24.0f * p.reload.tilt);
+    const WeaponHold& hold = weaponHold(a.weapon);
+    Vec3 left = lerp(Vec3{8.0f, -1.8f, -0.6f}, hold.mag + hold.magTravel * p.reload.magOut, p.reload.hand);
+    left = lerp(left, {2.5f - 3.0f * p.reload.bolt, 2.6f, -1.2f}, p.reload.action);
+    Vec3 grip[2] = {p.weapon.transformPoint(left), p.weapon.transformPoint({-0.5f, -4.0f, 0.3f})};
+    if (grenade) {  // one hand carries it in front of the chest, the other hangs loose
+        grip[0] = {neck.x + 5.0f + a.fwd * std::cos(a.phase) * 5.0f, neck.y - 19.0f, -10.5f};
+        grip[1] = {neck.x + 10.5f, neck.y - 12.0f + breath * 0.25f, 6.5f};
+    }
     float elbowOut = 0;
     if (a.throwMs > 0) {
         // right hand: off the grip, up behind the head, over the top, down across the body, back
@@ -122,7 +156,7 @@ RigPose poseRig(const RigAnim& a, float pitch, float time, float seed) {
         p.upperArm[i] = limbTransform(shoulder, j.mid, {1, 0.2f, 0});
         p.foreArm[i] = limbTransform(j.mid, j.end, {0.2f, 1, 0});
     }
-    p.holdsGrenade = a.throwMs > 60.0f && a.throwMs < kThrowReleaseMs;
+    p.holdsGrenade = grenade && (a.throwMs < kThrowReleaseMs || a.throwMs > kThrowTotalMs - 90.0f);
     p.grenade = p.foreArm[1] * Mat4::translate({0.6f, -kForeArm - 2.2f, 0}) * Mat4::rotateX(180) * Mat4::scale({1.3f, 1.3f, 1.3f});
     return p;
 }

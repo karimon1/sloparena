@@ -27,6 +27,35 @@ void bar(UIDraw& ui, float x, float y, float w, float h, float frac, const Vec4&
 
 float ramp(float a, float b, float x) { return std::clamp((x - a) / (b - a), 0.0f, 1.0f); }
 
+// Red closing in from the edges, strongest on the side the damage came from.
+void drawHurt(UIDraw& ui, const HudData& d, float W, float H, float s, float t) {
+    float low = d.alive && d.health <= 30 ? (0.16f + 0.08f * std::sin(t * 5.0f)) * (1.0f - d.health / 60.0f) * 2.0f : 0.0f;
+    const Vec4 clear{0.5f, 0.0f, 0.0f, 0.0f};
+    for (int i = 0; i < 4; ++i) {
+        float k = std::clamp(std::max(d.hurtEdge[i], low), 0.0f, 1.0f);
+        if (k <= 0.01f) continue;
+        const bool side = i == 1 || i == 3, far = i == 1 || i == 2;
+        const float span = side ? W : H;
+        // a wide soft glow under a dense rim
+        for (auto [depth, a] : {std::pair<float, float>{0.34f, 0.42f}, {0.13f, 0.55f}}) {
+            float size = span * depth * (0.65f + 0.35f * k);
+            Vec4 rim{0.62f, 0.02f, 0.02f, a * k};
+            float at = far ? span - size : 0.0f;
+            if (side) ui.gradient(at, 0, size, H, far ? clear : rim, far ? rim : clear, true);
+            else ui.gradient(0, at, W, size, far ? clear : rim, far ? rim : clear, false);
+        }
+    }
+    // an arc around the crosshair points at each attacker
+    for (auto [angle, k] : d.hurtFrom) {
+        const float r = 118 * s;
+        for (int i = -9; i <= 9; ++i) {
+            float a = (angle + i * 2.6f) * kDeg2Rad, fade = 1.0f - std::fabs((float)i) / 10.0f;
+            float px = (2.5f + 5.0f * fade) * s;
+            ui.rect(W / 2 + std::sin(a) * r - px / 2, H / 2 - std::cos(a) * r - px / 2, px, px, {0.95f, 0.08f, 0.05f, 0.75f * k * (0.35f + 0.65f * fade)});
+        }
+    }
+}
+
 // Collimated aiming point: exactly on the screen center, which is the line the server fires along.
 void drawRedDot(UIDraw& ui, float cx, float cy, float s, float aim) {
     float a = ramp(0.5f, 0.95f, aim);
@@ -86,6 +115,7 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
     float W = (float)ui.width(), H = (float)ui.height();
     float s = std::clamp(H / 720.0f, 0.75f, 2.0f);  // ui scale
 
+    drawHurt(ui, d, W, H, s, t);
     if (d.alive) drawScope(ui, W, H, s, d.scope);  // under the rest of the HUD
 
     // ---- channel bug, top left
@@ -100,10 +130,10 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
     ui.text(16 * s, 64 * s, tc, 13 * s, kDim);
 
     // ---- match clock, top center
-    std::string clock = formatClock(d.timeLeftMs);
-    const char* phase = d.matchState == MatchState::Warmup ? "PRE-SHOW" : (d.matchState == MatchState::Live ? "PROGRAM" : "SIGN-OFF");
+    std::string clock = d.timeLimited || d.matchState != MatchState::Live ? formatClock(d.timeLeftMs) : "--:--";
+    const char* phase = d.matchState == MatchState::Warmup ? "PRE-SHOW" : (d.testRoom ? "TEST ROOM" : d.matchState == MatchState::Live ? "PROGRAM" : "SIGN-OFF");
     ui.rect(W / 2 - 80 * s, 10 * s, 160 * s, 46 * s, kPanel);
-    ui.text(W / 2, 12 * s, clock, 30 * s, d.timeLeftMs < 30000 && d.matchState == MatchState::Live ? kRed : kWhite,
+    ui.text(W / 2, 12 * s, clock, 30 * s, d.timeLimited && d.timeLeftMs < 30000 && d.matchState == MatchState::Live ? kRed : kWhite,
             TXT_CENTER | TXT_CHROMA);
     ui.text(W / 2, 42 * s, phase, 11 * s, kAmber, TXT_CENTER);
     // frag lead
@@ -152,7 +182,7 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
         for (const KillFeedEntry& k : *d.killFeed) {
             float a = std::clamp(5.0f - k.age, 0.0f, 1.0f);
             std::string txt = k.killer.empty() ? (k.victim + "  ::  SIGNAL TERMINATED")
-                                               : (k.killer + "  >>[" + killName(k.weapon) + (k.headshot ? " / HEAD" : "") + "]>>  " + k.victim);
+                                               : (k.killer + "  >>[" + weaponDef(k.weapon).name + (k.headshot ? " / HEAD" : "") + "]>>  " + k.victim);
             float tw = ui.textWidth(txt, 13 * s);
             ui.rect(W - tw - 24 * s, y - 2 * s, tw + 12 * s, 18 * s, alpha(k.involvesMe ? Vec4{0.3f, 0.05f, 0.05f, 0.7f} : kPanel, a));
             ui.text(W - 18 * s, y, txt, 13 * s, alpha(k.headshot ? kHead : (k.involvesMe ? kAmber : kWhite), a), TXT_RIGHT);
@@ -201,10 +231,10 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
                 break;
         }
         if (d.hitMarker > 0) {
-            // four diagonal ticks; headshots are larger, gold and doubled
-            Vec4 hc = alpha(d.hitMarkerHead ? kHead : kRed, d.hitMarker);
-            float o = (d.hitMarkerHead ? 9 : 7) * s + (1 - d.hitMarker) * 6 * s, px = 2.5f * s;
-            int len = d.hitMarkerHead ? 5 : 3;
+            // four diagonal strokes that snap outward: white for a hit, gold for the head, red for a kill
+            Vec4 hc = alpha(d.hitMarkerKill ? kRed : (d.hitMarkerHead ? kHead : kWhite), std::min(1.0f, d.hitMarker * 1.6f));
+            float o = (d.hitMarkerKill ? 10 : 7) * s + (1 - d.hitMarker) * 7 * s, px = (d.hitMarkerKill ? 3.4f : 2.6f) * s;
+            int len = d.hitMarkerKill ? 6 : (d.hitMarkerHead ? 5 : 4);
             for (int i = 0; i < len; ++i)
                 for (float sx : {-1.0f, 1.0f})
                     for (float sy : {-1.0f, 1.0f}) ui.rect(cx + sx * (o + i * px) - px / 2, cy + sy * (o + i * px) - px / 2, px, px, hc);
@@ -222,20 +252,46 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
         ui.text(bx + 140 * s, by + 22 * s, std::to_string(d.armor), 36 * s, d.armor > 0 ? kAmber : kDim, TXT_ITALIC);
         bar(ui, bx + 142 * s, by + 70 * s, 112 * s, 10 * s, d.armor / 100.0f, kAmber);
 
-        // ---- held weapon, bottom right: rounds left, and its name for a moment after drawing it
+        // ---- held weapon, bottom right: loaded rounds / reserve
         float rx = W - 18 * s;
-        ui.text(rx, H - 40 * s, std::to_string(d.ammo), 22 * s, d.ammo == 0 ? kRed : kWhite, TXT_RIGHT | TXT_SHADOW);
-        {  // grenades left, with a small pictogram
-            const Vec4 gc = d.grenades > 0 ? kWhite : alpha(kDim, 0.6f);
-            float gx = rx - 92 * s, gy = H - 33 * s;
-            ui.rect(gx, gy + 5 * s, 9 * s, 9 * s, gc);
-            ui.rect(gx + 2 * s, gy + 3 * s, 5 * s, 13 * s, gc);
-            ui.rect(gx + 3 * s, gy, 3 * s, 3 * s, gc);
-            ui.rect(gx + 6 * s, gy, 5 * s, 2 * s, gc);
-            ui.text(gx + 15 * s, H - 36 * s, std::to_string(d.grenades), 18 * s, gc, TXT_SHADOW);
+        const WeaponDef& def = weaponDef(d.weapon);
+        if (def.magSize > 0) {
+            std::string reserve = " / " + std::to_string(d.reserve);
+            float rw = ui.textWidth(reserve, 18 * s);
+            const bool few = d.mag * 4 <= def.magSize;
+            ui.text(rx, H - 34 * s, reserve, 18 * s, d.reserve == 0 ? kRed : kDim, TXT_RIGHT | TXT_SHADOW);
+            ui.text(rx - rw, H - 46 * s, std::to_string(d.mag), 32 * s, d.mag == 0 ? kRed : (few ? kAmber : kWhite), TXT_RIGHT | TXT_SHADOW);
+            if (d.reload > 0) {
+                float bw = 120 * s, y = H / 2 + 46 * s;
+                ui.rect(W / 2 - bw / 2 - 1, y - 1, bw + 2, 6 * s + 2, {0, 0, 0, 0.55f});
+                ui.rect(W / 2 - bw / 2, y, bw * d.reload, 6 * s, alpha(kAmber, 0.9f));
+                ui.text(W / 2, y + 9 * s, "RELOADING", 11 * s, kAmber, TXT_CENTER | TXT_SHADOW);
+            } else if (few && d.reserve > 0 && !d.reloadKey.empty()) {
+                ui.text(W / 2, H / 2 + 46 * s, "[" + d.reloadKey + "] RELOAD", 12 * s, kAmber, TXT_CENTER | TXT_SHADOW);
+            }
+        } else {
+            ui.text(rx, H - 46 * s, std::to_string(d.grenades), 32 * s, kWhite, TXT_RIGHT | TXT_SHADOW);
         }
+        // everything carried, for a moment after changing weapons
         float na = std::clamp(2.5f - d.weaponNameAge, 0.0f, 1.0f);
-        if (na > 0) ui.text(rx, H - 58 * s, weaponDef(d.weapon).name, 14 * s, alpha(kAmber, na), TXT_RIGHT | TXT_SHADOW);
+        if (na > 0) {
+            float y = H - 66 * s;
+            for (int w = WP_COUNT - 1; w >= 0; --w) {
+                if (!(d.weaponMask & (1u << w))) continue;
+                std::string row = std::to_string(w + 1) + "  " + weaponDef(w).name + (w == WP_GRENADE ? " x" + std::to_string(d.grenades) : "");
+                const bool held = w == d.weapon;
+                if (held) ui.rect(rx - ui.textWidth(row, 14 * s) - 6 * s, y - 1 * s, ui.textWidth(row, 14 * s) + 12 * s, 18 * s, alpha(kPanel, na));
+                ui.text(rx, y, row, 14 * s, alpha(held ? kAmber : kDim, na), TXT_RIGHT | TXT_SHADOW);
+                y -= 19 * s;
+            }
+        }
+        if (d.testRoom) {
+            const std::string keys = "F5 TARGET WHERE YOU LOOK   F6 FIGHTING BOT   F7 CLEAR BOTS";
+            const float kw = ui.textWidth(keys, 12 * s), ky = 74 * s;
+            ui.rect(W / 2 - kw / 2 - 8 * s, ky - 4 * s, kw + 16 * s, 20 * s, kPanel);
+            ui.text(W / 2, ky, keys, 12 * s, kWhite, TXT_CENTER | TXT_SHADOW);
+            if (!d.testLine.empty()) ui.text(W / 2, H * 0.66f, d.testLine, 15 * s, kWhite, TXT_CENTER | TXT_SHADOW);
+        }
     }
 
     if (d.pickupAge < 2.5f) {

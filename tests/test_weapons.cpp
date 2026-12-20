@@ -25,7 +25,7 @@ struct Range {
         shooter().pm = target().pm = PlayerMove{};
         target().pm.origin = {dist, 0, 0};
         shooter().spawnProtectMs = target().spawnProtectMs = 0;
-        for (int i = 0; i < WP_COUNT; ++i) { shooter().hasWeapon[i] = true; shooter().ammo[i] = weaponDef(i).maxAmmo; }
+        for (int i = 0; i < WP_COUNT; ++i) { shooter().hasWeapon[i] = true; shooter().ammo[i] = weaponDef(i).maxAmmo; shooter().mag[i] = weaponDef(i).magSize; }
         for (int i = 0; i < 30; ++i) w->tick();
         w->takeEvents();
     }
@@ -113,21 +113,23 @@ TEST(server_scores_body_and_head_hits) {
     }
 }
 
-TEST(armor_absorbs_half_without_rounding_up) {
+TEST(armor_absorbs_its_share_without_rounding_up) {
     Range r;
     r.target().armor = 50;
     r.shoot(WP_NOISE, {400, 30, 0});
     const int dmg = weaponDef(WP_NOISE).damage;
-    CHECK(r.target().armor == 50 - dmg / 2);
-    CHECK(r.target().health == 100 - (dmg - dmg / 2));
+    const int save = (int)(dmg * kArmorAbsorb);
+    CHECK(save > 0 && r.target().armor == 50 - save);
+    CHECK(r.target().health == 100 - (dmg - save));
 }
 
 TEST(automatics_kill_without_emptying_the_magazine) {
     for (int weapon : {WP_NOISE, WP_STATIC_RIFLE, WP_CUTTER}) {
         // theoretical: full health, every bullet a body hit
         int need = (100 + weaponDef(weapon).damage - 1) / weaponDef(weapon).damage;
-        CHECK(need <= 8);
+        CHECK(need <= 5);
         CHECK(need >= 4);  // still a fight, not a one-tap
+        CHECK(need * 3 <= weaponDef(weapon).magSize);  // a magazine is worth several players
         // practical: sustained fire from the hip at 250 units, spread and bloom included
         Range r(250);
         r.step(r.cmd(weapon, {250, 30, 0}, 0), 30);
@@ -136,7 +138,7 @@ TEST(automatics_kill_without_emptying_the_magazine) {
         int used = before - r.shooter().ammo[weapon];
         fprintf(stderr, "    %s: %d rounds, %.2f s\n", weaponDef(weapon).name, used, ticks / kTickRate);
         CHECK(!r.target().alive);
-        CHECK(used <= 14);
+        CHECK(used <= 8);
     }
 }
 
@@ -155,6 +157,7 @@ TEST(aimed_shots_follow_the_sent_view_angles) {
             r.step(c, 30);
             for (int i = 0; i < 15; ++i) {
                 r.w->takeEvents();
+                r.shooter().mag[weapon] = 1;
                 r.shooter().weaponReadyMs = 0;
                 c.buttons = aim | BTN_ATTACK;
                 r.step(c);
@@ -194,7 +197,7 @@ TEST(empty_weapon_falls_back_while_firing) {
     r.target().pm.origin = {0, 0, 2000};
     UserCmd c = r.cmd(WP_SNIPER, {400, 30, 0}, 0);
     r.step(c, 20);
-    r.shooter().ammo[WP_SNIPER] = 0;
+    r.shooter().ammo[WP_SNIPER] = r.shooter().mag[WP_SNIPER] = 0;
     c.buttons = BTN_ATTACK;  // the client still asks for the empty weapon
     r.step(c, 60);
     CHECK(r.shooter().weapon == WP_NOISE);
@@ -216,18 +219,18 @@ TEST(weapon_cycling_skips_missing_and_wraps) {
 }
 
 TEST(wheel_changes_weapon_exactly_once) {
-    const int keys[WP_COUNT] = {30, 31, 32, 33, 34};
+    const int keys[WP_COUNT] = {30, 31, 32, 33, 34, 35};
     const unsigned all = (1 << WP_COUNT) - 1;
     CHECK(wheelWeapon(false, keys, 20, false, WP_NOISE, all) == WP_LAUNCHER);
-    CHECK(wheelWeapon(true, keys, 20, false, WP_NOISE, all) == WP_CUTTER);
+    CHECK(wheelWeapon(true, keys, 20, false, WP_NOISE, all) == WP_GRENADE);
     // bound to a slot: that weapon, without an extra step; a missing weapon changes nothing
-    const int slot[WP_COUNT] = {30, 31, kBindWheelUp, 33, 34};
+    const int slot[WP_COUNT] = {30, 31, kBindWheelUp, 33, 34, 35};
     CHECK(wheelWeapon(true, slot, 20, false, WP_NOISE, all) == WP_SNIPER);
     CHECK(wheelWeapon(true, slot, 20, false, WP_NOISE, 1 << WP_NOISE) == WP_NOISE);
     CHECK(wheelWeapon(false, slot, 20, false, WP_NOISE, all) == WP_LAUNCHER);
     // NEXT WEAPON on either direction goes forward there and backward on the other
     CHECK(wheelWeapon(true, keys, kBindWheelUp, false, WP_NOISE, all) == WP_LAUNCHER);
-    CHECK(wheelWeapon(false, keys, kBindWheelUp, false, WP_NOISE, all) == WP_CUTTER);
+    CHECK(wheelWeapon(false, keys, kBindWheelUp, false, WP_NOISE, all) == WP_GRENADE);
     CHECK(wheelWeapon(false, keys, kBindWheelDown, false, WP_NOISE, all) == WP_LAUNCHER);
     CHECK(wheelWeapon(true, keys, 20, true, WP_SNIPER, all) == WP_SNIPER);  // wheel used for e.g. jump
 }
@@ -311,12 +314,15 @@ TEST(rig_bends_knees_idles_and_stays_inside_the_hitboxes) {
 // ---------------------------------------------------------------- grenades
 TEST(grenade_waits_in_the_hand_then_flies_bounces_and_explodes) {
     Range r(3000);
-    UserCmd c = r.cmd(WP_NOISE, {3000, 48, 0}, BTN_GRENADE | BTN_ATTACK);
+    const int carried = r.shooter().ammo[WP_GRENADE];
+    UserCmd c = r.cmd(WP_GRENADE, {3000, 48, 0}, 0);
+    r.step(c, 30);  // drawn like any other weapon
+    CHECK(r.shooter().weapon == WP_GRENADE && r.shooter().throwMs == 0);
+    c.buttons = BTN_ATTACK;
     r.step(c, 120);  // held for two seconds
     CHECK(r.w->projectiles().empty());
     CHECK_NEAR(r.shooter().throwMs, kThrowRaiseMs, 0.01);
-    CHECK(r.shooter().ammo[WP_NOISE] == weaponDef(WP_NOISE).maxAmmo);  // the hand is busy: no shooting
-    CHECK(r.shooter().grenades == kGrenadeStart);
+    CHECK(r.shooter().ammo[WP_GRENADE] == carried);
     r.w->takeEvents();
     c.buttons = 0;
     int released = -1, exploded = -1, bounces = 0;
@@ -339,7 +345,8 @@ TEST(grenade_waits_in_the_hand_then_flies_bounces_and_explodes) {
     CHECK(bounces >= 2 && bounces < 12);
     CHECK(top > 55);
     CHECK(blast.x > 500 && blast.x < 1400 && blast.y < 20);
-    CHECK(r.shooter().grenades == kGrenadeStart - 1);
+    CHECK(r.shooter().ammo[WP_GRENADE] == carried - 1);
+    CHECK(r.shooter().weapon == WP_GRENADE);  // there are more: it stays in the hand
     CHECK(r.shooter().throwMs == 0);
     CHECK(r.w->projectiles().empty());
     fprintf(stderr, "    flew %.0f units, %d bounces\n", blast.x, bounces);
@@ -347,15 +354,147 @@ TEST(grenade_waits_in_the_hand_then_flies_bounces_and_explodes) {
 
 TEST(grenade_count_is_limited) {
     Range r(3000);
-    UserCmd c = r.cmd(WP_NOISE, {3000, 48, 0}, 0);
+    r.shooter().ammo[WP_GRENADE] = 2;
+    r.step(r.cmd(WP_SNIPER, {3000, 48, 0}, 0), 30);
+    UserCmd c = r.cmd(WP_GRENADE, {3000, 48, 0}, 0);
+    r.step(c, 30);
     int thrown = 0;
     for (int i = 0; i < 400; ++i) {
-        c.buttons = i % 50 < 5 ? BTN_GRENADE : 0;
+        c.buttons = i % 60 < 5 ? BTN_ATTACK : 0;
         r.step(c);
         for (const GameEvent& e : r.w->takeEvents()) thrown += e.type == EventType::GrenadeThrow;
     }
-    CHECK(thrown == kGrenadeStart);
-    CHECK(r.shooter().grenades == 0 && r.shooter().throwMs == 0);
+    CHECK(thrown == 2);
+    CHECK(r.shooter().ammo[WP_GRENADE] == 0 && r.shooter().throwMs == 0);
+    CHECK(!r.shooter().hasWeapon[WP_GRENADE]);
+    CHECK(r.shooter().weapon == WP_SNIPER);  // back to what was held before
+}
+
+TEST(putting_the_grenade_away_cancels_the_throw) {
+    Range r(3000);
+    r.step(r.cmd(WP_GRENADE, {3000, 48, 0}, 0), 30);
+    r.step(r.cmd(WP_GRENADE, {3000, 48, 0}, BTN_ATTACK), 60);
+    CHECK_NEAR(r.shooter().throwMs, kThrowRaiseMs, 0.01);
+    r.step(r.cmd(WP_NOISE, {3000, 48, 0}, 0), 60);
+    CHECK(r.shooter().weapon == WP_NOISE && r.shooter().throwMs == 0);
+    CHECK(r.w->projectiles().empty());
+    CHECK(r.shooter().ammo[WP_GRENADE] == weaponDef(WP_GRENADE).maxAmmo);
+}
+
+// ---------------------------------------------------------------- magazines
+TEST(magazine_empties_then_reloads_from_the_reserve) {
+    for (int weapon = 0; weapon < WP_GRENADE; ++weapon) {
+        const WeaponDef& d = weaponDef(weapon);
+        Range r;
+        r.target().pm.origin = {0, 0, 3000};
+        UserCmd c = r.cmd(weapon, {400, 60, 0}, 0);
+        r.step(c, 30);
+        r.shooter().ammo[weapon] = d.magSize + 2;  // one full magazine and two loose rounds
+        c.buttons = BTN_ATTACK;
+        int shots = 0, gap = 0, longest = 0;
+        for (int i = 0; i < 60 * 16; ++i) {
+            int before = r.shooter().ammo[weapon];
+            r.step(c);
+            if (r.shooter().weapon != weapon) break;  // nothing left at all
+            gap = r.shooter().ammo[weapon] < before ? 0 : gap + 1;
+            shots += before - r.shooter().ammo[weapon];
+            if (shots == d.magSize) longest = std::max(longest, gap);
+        }
+        CHECK(shots == d.magSize + 2);
+        CHECK(longest * 1000.0f / kTickRate >= d.reloadMs);  // no shooting during the reload
+        CHECK(longest * 1000.0f / kTickRate <= d.reloadMs + d.refireMs + 60);
+    }
+}
+
+TEST(reload_can_be_started_by_hand_and_is_lost_on_a_weapon_change) {
+    Range r;
+    r.target().pm.origin = {0, 0, 3000};
+    Player& p = r.shooter();
+    const WeaponDef& d = weaponDef(WP_NOISE);
+    r.step(r.cmd(WP_NOISE, {400, 60, 0}, BTN_RELOAD), 30);
+    CHECK(p.reloadMs == 0);  // full magazine: nothing to do
+    p.mag[WP_NOISE] = 10;
+    int total = p.ammo[WP_NOISE];
+    r.step(r.cmd(WP_NOISE, {400, 60, 0}, BTN_RELOAD));
+    CHECK(p.reloadMs > 0);
+    r.step(r.cmd(WP_NOISE, {400, 60, 0}, 0), 30);
+    CHECK(p.reloadMs > 0 && p.mag[WP_NOISE] == 10);  // it runs on by itself
+    r.step(r.cmd(WP_SNIPER, {400, 60, 0}, 0), 5);
+    r.step(r.cmd(WP_NOISE, {400, 60, 0}, 0), 5);
+    CHECK(p.reloadMs == 0 && p.mag[WP_NOISE] == 10);
+    r.step(r.cmd(WP_NOISE, {400, 60, 0}, BTN_RELOAD), (int)(d.reloadMs / 1000.0f * kTickRate) + 3);
+    CHECK(p.mag[WP_NOISE] == d.magSize);
+    CHECK(p.ammo[WP_NOISE] == total);  // a reload moves rounds, it does not make or lose any
+}
+
+TEST(sandbox_gives_people_everything_and_never_runs_dry) {
+    std::string err;
+    auto map = parseMap("box -4096 -32 -4096 4096 0 4096 concrete\nspawn 0 1 0 0\n", err);
+    GameWorld w(map, 5);
+    MatchRules rules;
+    rules.sandbox = true;
+    rules.timeLimitSec = rules.fragLimit = 0;
+    w.setRules(rules);
+    int a = w.addPlayer("A", false), b = w.addPlayer("B", true);
+    w.restartMatch();
+    CHECK(w.matchState() == MatchState::Live);
+    Player& p = w.players()[a];
+    for (int i = 0; i < WP_COUNT; ++i) CHECK(p.hasWeapon[i] && p.ammo[i] == weaponDef(i).maxAmmo);
+    CHECK(!w.players()[b].hasWeapon[WP_SNIPER]);
+    UserCmd c;
+    c.weapon = WP_STATIC_RIFLE;
+    c.pitch = 60;
+    c.buttons = BTN_ATTACK;
+    int low = 99;
+    for (int i = 0; i < 60 * 30; ++i) { w.runPlayerCmd(a, c); w.tick(); low = std::min(low, p.mag[WP_STATIC_RIFLE]); }
+    CHECK(low == 0);  // magazines still have to be changed
+    CHECK(p.ammo[WP_STATIC_RIFLE] == weaponDef(WP_STATIC_RIFLE).maxAmmo);
+    CHECK(w.matchState() == MatchState::Live);
+    // a target returns to the spot where it was placed
+    w.placePlayer(b, {700, 0, 40}, 180);
+    w.killPlayer(b, a, WP_NOISE);
+    for (int i = 0; i < 60 * 6; ++i) w.tick();
+    CHECK(w.players()[b].alive && length(w.players()[b].pm.origin - Vec3{700, 0, 40}) < 1);
+}
+
+// Seconds one bot needs to kill a person who strafes at medium range without shooting back.
+TEST(bot_difficulty_rises_in_clear_steps) {
+    std::string err;
+    auto map = parseMap("box -1500 -32 -1500 1500 0 1500 concrete\nspawn 0 1 0 0\nspawn 500 1 0 180\n", err);
+    NavGraph nav;
+    float mean[6] = {};
+    for (int skill = 1; skill <= 5; ++skill) {
+        float total = 0;
+        const int rounds = 24;
+        for (int k = 0; k < rounds; ++k) {
+            GameWorld w(map, 900 + k);
+            if (nav.empty()) nav.build(*map, w.moveParams());
+            int a = w.addPlayer("HUMAN", false), b = w.addPlayer("BOT", true, skill);
+            Bot bot(b, skill, 40 + k * 7);
+            while (w.matchState() != MatchState::Live) w.tick();
+            Player &pa = w.players()[a], &pb = w.players()[b];
+            pa.pm = pb.pm = PlayerMove{};
+            pa.pm.origin = {450, 0, 0};
+            pb.yaw = 0;
+            pa.spawnProtectMs = pb.spawnProtectMs = 0;
+            int t = 0;
+            for (; t < 60 * 40 && pa.alive; ++t) {
+                UserCmd c;
+                c.yaw = 180;
+                c.right = (t / 45) % 2 ? 127 : -127;
+                w.runPlayerCmd(a, c);
+                w.runPlayerCmd(b, bot.think(w, nav));
+                w.tick();
+                w.takeEvents();
+            }
+            total += t / kTickRate;
+        }
+        mean[skill] = total / rounds;
+        fprintf(stderr, "    %s: %.1f s\n", botSkillName(skill), mean[skill]);
+    }
+    for (int s = 1; s < 5; ++s) CHECK(mean[s] > mean[s + 1] * 1.2f);
+    CHECK(mean[1] > 9.0f);   // an INTERN leaves plenty of time to respond
+    CHECK(mean[5] < 2.5f);
 }
 
 TEST(grenade_damage_falls_off_and_walls_stop_it) {
@@ -374,7 +513,8 @@ TEST(grenade_damage_falls_off_and_walls_stop_it) {
         Vec3 at;
         killedBy = false;
         for (int i = 0; i < 200; ++i) {
-            c.buttons = i == 0 ? BTN_GRENADE : 0;
+            c.weapon = WP_GRENADE;
+            c.buttons = i >= 20 && i < 23 ? BTN_ATTACK : 0;
             w.runPlayerCmd(a, c);
             if (!w.projectiles().empty()) {
                 at = w.projectiles()[0].pos;
@@ -382,7 +522,7 @@ TEST(grenade_damage_falls_off_and_walls_stop_it) {
                 pb.pm.origin = {at.x + victim.x, 0, at.z + victim.z};  // kept at a fixed distance from it
             }
             w.tick();
-            for (const GameEvent& e : w.takeEvents()) killedBy |= e.type == EventType::Kill && e.c == kKillGrenade && e.a == a && e.b == b;
+            for (const GameEvent& e : w.takeEvents()) killedBy |= e.type == EventType::Kill && e.c == WP_GRENADE && e.a == a && e.b == b;
         }
         return 100 - pb.health;
     };
@@ -415,7 +555,7 @@ TEST(bots_throw_grenades_at_enemies) {
         w.tick();
         for (const GameEvent& e : w.takeEvents()) {
             thrown += e.type == EventType::GrenadeThrow;
-            if (e.type == EventType::Kill && e.c == kKillGrenade) ++(e.a == e.b ? own : kills);
+            if (e.type == EventType::Kill && e.c == WP_GRENADE) ++(e.a == e.b ? own : kills);
         }
     }
     fprintf(stderr, "    2 minutes, 6 bots: %d grenades, %d kills, %d own goals\n", thrown, kills, own);
@@ -427,13 +567,14 @@ TEST(rig_raises_the_arm_and_throws) {
     auto hand = [](float ms, float pitch = 0, bool crouched = false) {
         RigAnim a;
         for (int i = 0; i < 60; ++i) a.update(1 / 60.0f, {}, 0, true, crouched);
+        a.weapon = WP_GRENADE;
         a.throwMs = ms;
         RigPose p = poseRig(a, pitch, 0, 0.3f);
         return std::make_pair(p.foreArm[1].transformPoint({0, -rig::kForeArm, 0}), p.holdsGrenade);
     };
     const float headTop = 58;
     auto idle = hand(0), up = hand(kThrowRaiseMs), rel = hand(kThrowReleaseMs - 1), after = hand(kThrowReleaseMs + 70);
-    CHECK(!idle.second && up.second && rel.second && !after.second);
+    CHECK(idle.second && up.second && rel.second && !after.second);
     CHECK(up.first.y > headTop - 2);                  // raised to the top of the head...
     CHECK(up.first.x < -2);                           // ...and drawn back behind it
     CHECK(rel.first.x > up.first.x + 15);             // swung forward at the release, still high
@@ -446,7 +587,28 @@ TEST(rig_raises_the_arm_and_throws) {
         for (float ms = 0; ms < kThrowTotalMs; ms += 20) {
             RigAnim a;
             for (int i = 0; i < 60; ++i) a.update(1 / 60.0f, {}, 0, true, c);
+            a.weapon = WP_GRENADE;
             a.throwMs = ms;
             CHECK(playerHitboxes({}, c).head.contains(poseRig(a, 0, 1, 0.3f).head.transformPoint({0, 52.5f, 0})));
         }
+}
+
+TEST(rig_reload_moves_the_left_hand_to_the_magazine_and_back) {
+    for (int weapon = 0; weapon < WP_GRENADE; ++weapon) {
+        auto hand = [&](float k) {
+            RigAnim a;
+            a.weapon = weapon;
+            a.reload = k;
+            return poseRig(a, 0, 0, 0.3f).foreArm[0].transformPoint({0, -rig::kForeArm, 0});
+        };
+        float travel = 0;
+        for (float k = 0; k < 1.0f; k += 0.004f) {
+            CHECK(length(hand(k + 0.004f) - hand(k)) < 2.5f);  // no jumps
+            travel = std::max(travel, length(hand(k) - hand(0)));
+        }
+        CHECK(travel > 5);
+        CHECK(length(hand(0.9999f) - hand(0)) < 0.2f);
+    }
+    CHECK(!reloadPose(0.43f).magVisible && reloadPose(0.1f).magVisible && reloadPose(0.9f).magVisible);
+    CHECK(reloadPose(0.1f).magOut == 0 && reloadPose(0.7f).magOut == 0);
 }

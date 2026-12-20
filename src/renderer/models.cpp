@@ -9,114 +9,147 @@ namespace da {
 namespace {
 const Vec3 kGunDark{0.15f, 0.15f, 0.16f}, kGunMetal{0.25f, 0.26f, 0.25f}, kWood{0.39f, 0.24f, 0.12f};
 
+// Machined block: edges cut and worn bright.
+void block(MeshBuilder& m, const Vec3& mn, const Vec3& mx) {
+    Vec3 d = mx - mn;
+    m.bevelBox(mn, mx, std::min(0.28f, 0.2f * std::min(d.x, std::min(d.y, d.z))), 1.45f);
+}
+
 // Curved magazine assembled from descending stamped segments.
 void magazine(MeshBuilder& m, float x, float y, int segments, float lean) {
-    for (int i = 0; i < segments; ++i) m.box({x + i * lean, y - (i + 1) * 1.7f, -1.2f}, {x + i * lean + 3.2f, y - i * 1.7f, 1.2f});
+    for (int i = 0; i < segments; ++i) block(m, {x + i * lean, y - (i + 1) * 1.7f, -1.2f}, {x + i * lean + 3.2f, y - i * 1.7f, 1.2f});
 }
 
 void buildWeapon(int w, MeshBuilder& m) {
     // origin at the grip, barrel along +X, the shooter's left on -Z
     m.setColor(kGunDark);
-    m.box({-2, -7, -1.4f}, {1, -2, 1.4f});  // grip
+    block(m, {-2, -7, -1.4f}, {1, -2, 1.4f});  // grip
+    if (w != WP_LAUNCHER) {  // trigger and guard
+        block(m, {1.0f, -3.9f, -0.35f}, {3.2f, -3.5f, 0.35f});
+        block(m, {2.9f, -3.9f, -0.35f}, {3.3f, -1.8f, 0.35f});
+        m.setColor(kGunMetal);
+        block(m, {1.7f, -3.1f, -0.2f}, {2.1f, -1.8f, 0.2f});
+        m.setColor(kGunDark);
+    }
     switch (w) {
         case WP_NOISE: {  // DROPOUT: compact carbine under a large open reflex sight
             m.setColor(kGunMetal);
-            m.box({-6, -2, -1.8f}, {9, 2.6f, 1.8f});
+            block(m, {-6, -2, -1.8f}, {9, 2.6f, 1.8f});
             m.setColor({0.19f, 0.2f, 0.2f});
-            m.box({9, -1.3f, -1.5f}, {16, 2.1f, 1.5f});  // handguard
+            block(m, {9, -1.3f, -1.5f}, {16, 2.1f, 1.5f});  // handguard
             m.setColor(kGunDark);
-            for (int i = 0; i < 3; ++i) m.box({10.0f + i * 2.0f, 0.0f, -1.65f}, {11.0f + i * 2.0f, 1.0f, 1.65f});  // vents
-            m.cylinderX({16, 0.8f, 0}, 0.6f, 3, 6);
-            m.cylinderX({18, 0.8f, 0}, 1.0f, 3, 6);
-            magazine(m, 2.6f, -2, 3, 0.35f);
-            m.box({-11, 0.2f, -0.8f}, {-6, 1.6f, 0.8f});  // skeleton stock
-            m.box({-12.5f, -4.0f, -1.2f}, {-11, 2.4f, 1.2f});
+            for (int i = 0; i < 3; ++i) block(m, {10.0f + i * 2.0f, 0.0f, -1.65f}, {11.0f + i * 2.0f, 1.0f, 1.65f});  // vents
+            m.cylinderX({16, 0.8f, 0}, 0.6f, 3, 16);
+            m.cylinderX({18, 0.8f, 0}, 1.0f, 3, 16);
+            block(m, {-11, 0.2f, -0.8f}, {-6, 1.6f, 0.8f});  // skeleton stock
+            block(m, {-12.5f, -4.0f, -1.2f}, {-11, 2.4f, 1.2f});
             m.setColor({0.3f, 1.0f, 0.4f}, 0.5f);
-            m.box({3, 0.6f, -1.9f}, {5.4f, 1.3f, -1.8f});  // status lamp, left side only
+            block(m, {3, 0.6f, -1.9f}, {5.4f, 1.3f, -1.8f});  // status lamp, left side only
             // reflex sight: riser, then a thin ring around a clear aperture
             m.setColor({0.09f, 0.09f, 0.1f});
-            m.box({-4, 2.6f, -0.9f}, {8, 3.1f, 0.9f});
-            m.box({kReflexCenter.x - 1.4f, 3.1f, -0.8f}, {kReflexCenter.x + 1.4f, kReflexCenter.y - kReflexRadius, 0.8f});
-            constexpr int seg = 16;
+            block(m, {-4, 2.6f, -0.9f}, {8, 3.1f, 0.9f});
+            block(m, {kReflexCenter.x - 1.4f, 3.1f, -0.8f}, {kReflexCenter.x + 1.4f, kReflexCenter.y - kReflexRadius, 0.8f});
+            constexpr int seg = 32;
             for (int i = 0; i < seg; ++i) {
                 m.setTransform(Mat4::translate(kReflexCenter) * Mat4::rotateX((i + 0.5f) * 360.0f / seg));
-                m.box({-0.7f, kReflexRadius, -0.39f}, {0.7f, kReflexRadius + 0.18f, 0.39f});
+                block(m, {-0.7f, kReflexRadius, -0.39f}, {0.7f, kReflexRadius + 0.18f, 0.39f});
             }
             m.setTransform(Mat4::identity());
             break;
         }
         case WP_LAUNCHER:  // BLACKOUT
             m.setColor({0.55f, 0.45f, 0.15f});
-            m.cylinderX({-10, 1, 0}, 4.0f, 24, 8);
+            m.cylinderX({-10, 1, 0}, 4.0f, 24, 16);
             m.setColor({0.1f, 0.1f, 0.1f});
-            m.cylinderX({14, 1, 0}, 4.6f, 3, 8, 6.5f);  // flared muzzle "dish"
+            m.cylinderX({14, 1, 0}, 4.6f, 3, 16, 6.5f);  // flared muzzle "dish"
             m.setColor({1.0f, 0.4f, 0.1f}, 0.5f);
-            m.cylinderX({4, 1, 0}, 4.3f, 1.2f, 8);       // glowing band
+            m.cylinderX({4, 1, 0}, 4.3f, 1.2f, 16);       // glowing band
             break;
         case WP_SNIPER: {  // SIGNOFF: long bolt-action rifle with a telescopic sight
             m.setColor({0.24f, 0.27f, 0.22f});
-            m.box({-9, -1.6f, -1.6f}, {14, 1.6f, 1.6f});   // one-piece stock
-            m.box({-18, -2.6f, -1.4f}, {-9, 1.4f, 1.4f});  // butt
-            m.box({-15, 1.4f, -1.1f}, {-10, 2.5f, 1.1f});  // cheek rest
+            block(m, {-9, -1.6f, -1.6f}, {14, 1.6f, 1.6f});   // one-piece stock
+            block(m, {-18, -2.6f, -1.4f}, {-9, 1.4f, 1.4f});  // butt
+            block(m, {-15, 1.4f, -1.1f}, {-10, 2.5f, 1.1f});  // cheek rest
             m.setColor(kGunDark);
-            m.box({-19, -3.0f, -1.5f}, {-18, 1.8f, 1.5f}); // pad
+            block(m, {-19, -3.0f, -1.5f}, {-18, 1.8f, 1.5f}); // pad
             m.setColor(kGunMetal);
-            m.box({-6, 1.6f, -1.2f}, {8, 2.8f, 1.2f});     // action
-            m.cylinderX({8, 0.9f, 0}, 0.8f, 27, 8, 0.6f);
+            block(m, {-6, 1.6f, -1.2f}, {8, 2.8f, 1.2f});     // action
+            m.cylinderX({8, 0.9f, 0}, 0.8f, 27, 16, 0.6f);
             m.setColor(kGunDark);
-            m.box({35, -0.2f, -1.1f}, {37, 2.0f, 1.1f});   // two-chamber brake
-            m.box({37.6f, -0.2f, -1.1f}, {39, 2.0f, 1.1f});
-            m.cylinderX({35, 0.9f, 0}, 0.6f, 4, 6);
-            m.box({1.5f, -4.2f, -1.0f}, {5.5f, -1.6f, 1.0f});  // magazine
+            block(m, {35, -0.2f, -1.1f}, {37, 2.0f, 1.1f});   // two-chamber brake
+            block(m, {37.6f, -0.2f, -1.1f}, {39, 2.0f, 1.1f});
+            m.cylinderX({35, 0.9f, 0}, 0.6f, 4, 16);
             // scope: mounts, tube, bells, turrets
-            m.box({-1.6f, 2.8f, -0.6f}, {-0.4f, 4.8f, 0.6f});
-            m.box({5.0f, 2.8f, -0.6f}, {6.2f, 4.8f, 0.6f});
+            block(m, {-1.6f, 2.8f, -0.6f}, {-0.4f, 4.8f, 0.6f});
+            block(m, {5.0f, 2.8f, -0.6f}, {6.2f, 4.8f, 0.6f});
             m.setColor({0.08f, 0.08f, 0.09f});
-            m.cylinderX({kScopeEyepiece.x, kScopeEyepiece.y, 0}, 1.3f, 3, 10, 0.85f);
-            m.cylinderX({-1, kScopeEyepiece.y, 0}, 0.85f, 8, 10);
-            m.cylinderX({7, kScopeEyepiece.y, 0}, 0.85f, 2, 10, 1.6f);
-            m.cylinderX({9, kScopeEyepiece.y, 0}, 1.6f, 3, 10);
-            m.cylinder({2.2f, kScopeEyepiece.y + 0.6f, 0}, 0.6f, 1.0f, 8);
-            m.box({1.6f, kScopeEyepiece.y - 0.6f, 0.6f}, {2.8f, kScopeEyepiece.y + 0.6f, 1.7f});
+            m.cylinderX({kScopeEyepiece.x, kScopeEyepiece.y, 0}, 1.3f, 3, 20, 0.85f);
+            m.cylinderX({-1, kScopeEyepiece.y, 0}, 0.85f, 8, 20);
+            m.cylinderX({7, kScopeEyepiece.y, 0}, 0.85f, 2, 20, 1.6f);
+            m.cylinderX({9, kScopeEyepiece.y, 0}, 1.6f, 3, 20);
+            m.cylinder({2.2f, kScopeEyepiece.y + 0.6f, 0}, 0.6f, 1.0f, 16);
+            block(m, {1.6f, kScopeEyepiece.y - 0.6f, 0.6f}, {2.8f, kScopeEyepiece.y + 0.6f, 1.7f});
             m.setColor({0.35f, 0.5f, 0.62f});
-            m.cylinderX({12.0f, kScopeEyepiece.y, 0}, 1.4f, 0.05f, 10);  // coated objective
+            m.cylinderX({12.0f, kScopeEyepiece.y, 0}, 1.4f, 0.05f, 20);  // coated objective
             break;
         }
         case WP_STATIC_RIFLE:  // HARDLINE: full-length rifle with wood furniture
             m.setColor(kGunMetal);
-            m.box({-6, -1.8f, -1.8f}, {9, 2.4f, 1.8f});
-            m.box({-5, 2.4f, -1.3f}, {8, 3.1f, 1.3f});       // ribbed top cover
+            block(m, {-6, -1.8f, -1.8f}, {9, 2.4f, 1.8f});
+            block(m, {-5, 2.4f, -1.3f}, {8, 3.1f, 1.3f});       // ribbed top cover
             m.setColor(kWood);
-            m.box({-12, -1.6f, -1.3f}, {-6, 1.6f, 1.3f});    // stock, dropping toward the butt
-            m.box({-19, -3.4f, -1.4f}, {-12, 1.0f, 1.4f});
-            m.box({9, -1.2f, -1.7f}, {18, 1.0f, 1.7f});      // handguard
-            m.box({9.5f, 1.6f, -1.2f}, {17, 3.0f, 1.2f});    // upper guard over the gas tube
+            block(m, {-12, -1.6f, -1.3f}, {-6, 1.6f, 1.3f});    // stock, dropping toward the butt
+            block(m, {-19, -3.4f, -1.4f}, {-12, 1.0f, 1.4f});
+            block(m, {9, -1.2f, -1.7f}, {18, 1.0f, 1.7f});      // handguard
+            block(m, {9.5f, 1.6f, -1.2f}, {17, 3.0f, 1.2f});    // upper guard over the gas tube
             m.setColor(kGunDark);
-            m.cylinderX({18, 0.9f, 0}, 0.75f, 11, 8);
-            m.cylinderX({29, 0.9f, 0}, 1.1f, 3, 8, 0.9f);    // brake
-            m.cylinderX({17, 2.3f, 0}, 0.6f, 6, 6);
-            m.box({24.5f, 1.2f, -0.3f}, {25.3f, 4.8f, 0.3f});  // front post
-            m.box({7, 3.1f, -0.8f}, {8.4f, 4.2f, 0.8f});       // rear leaf
-            magazine(m, 2.6f, -1.8f, 5, 0.6f);
+            m.cylinderX({18, 0.9f, 0}, 0.75f, 11, 16);
+            m.cylinderX({29, 0.9f, 0}, 1.1f, 3, 16, 0.9f);    // brake
+            m.cylinderX({17, 2.3f, 0}, 0.6f, 6, 16);
+            block(m, {24.5f, 1.2f, -0.3f}, {25.3f, 4.8f, 0.3f});  // front post
+            block(m, {7, 3.1f, -0.8f}, {8.4f, 4.2f, 0.8f});       // rear leaf
             break;
         default:  // CROSSTALK: stubby automatic, folding wire stock, twin-tone furniture
             m.setColor({0.2f, 0.21f, 0.23f});
-            m.box({-5, -1.8f, -1.9f}, {8, 2.8f, 1.9f});
+            block(m, {-5, -1.8f, -1.9f}, {8, 2.8f, 1.9f});
             m.setColor({0.42f, 0.2f, 0.12f});
-            m.box({8, -1.6f, -1.8f}, {13.5f, 2.0f, 1.8f});
+            block(m, {8, -1.6f, -1.8f}, {13.5f, 2.0f, 1.8f});
             m.setColor(kGunDark);
-            m.cylinderX({13.5f, 0.9f, 0}, 0.8f, 3.5f, 8);
-            m.cylinderX({16, 0.9f, 0}, 1.5f, 4, 8, 1.1f);    // booster cone
-            m.box({-12, 1.4f, -1.5f}, {-5, 2.0f, -1.0f});    // wire stock
-            m.box({-12, 1.4f, 1.0f}, {-5, 2.0f, 1.5f});
-            m.box({-12.6f, -3.0f, -1.5f}, {-12, 2.0f, 1.5f});
-            m.box({9, -5.4f, -0.9f}, {11, -1.6f, 0.9f});     // foregrip
-            m.box({11.8f, 2.0f, -0.3f}, {12.4f, 3.8f, 0.3f});
-            m.box({-3.5f, 2.8f, -0.7f}, {-2.5f, 3.6f, 0.7f});
-            magazine(m, 2.4f, -1.8f, 4, 0.15f);
+            m.cylinderX({13.5f, 0.9f, 0}, 0.8f, 3.5f, 16);
+            m.cylinderX({16, 0.9f, 0}, 1.5f, 4, 16, 1.1f);    // booster cone
+            block(m, {-12, 1.4f, -1.5f}, {-5, 2.0f, -1.0f});    // wire stock
+            block(m, {-12, 1.4f, 1.0f}, {-5, 2.0f, 1.5f});
+            block(m, {-12.6f, -3.0f, -1.5f}, {-12, 2.0f, 1.5f});
+            block(m, {9, -5.4f, -0.9f}, {11, -1.6f, 0.9f});     // foregrip
+            block(m, {11.8f, 2.0f, -0.3f}, {12.4f, 3.8f, 0.3f});
+            block(m, {-3.5f, 2.8f, -0.7f}, {-2.5f, 3.6f, 0.7f});
             break;
     }
     m.setTransform(Mat4::identity());
+    if (w == WP_NOISE || w == WP_STATIC_RIFLE || w == WP_CUTTER) {  // ejection port, right side
+        m.setColor({0.07f, 0.07f, 0.08f});
+        m.box({1.0f, 0.5f, 1.8f}, {4.6f, 1.7f, 1.93f});
+    }
+    m.smooth(35);
+}
+
+// The part that leaves the weapon in a reload, modeled in place.
+void buildMagazine(int w, MeshBuilder& m) {
+    m.setColor(kGunDark);
+    switch (w) {
+        case WP_NOISE: magazine(m, 2.6f, -2, 3, 0.35f); break;
+        case WP_LAUNCHER:  // a shell; loaded, it sits inside the tube
+            m.setColor({0.36f, 0.38f, 0.3f});
+            m.cylinderX({-8, 1, 0}, 2.9f, 7, 20);
+            m.cylinderX({-1, 1, 0}, 2.9f, 3.5f, 20, 0.8f);
+            m.setColor({0.85f, 0.45f, 0.12f});
+            m.cylinderX({-3, 1, 0}, 3.0f, 0.8f, 20);
+            break;
+        case WP_SNIPER: block(m, {1.5f, -4.2f, -1.0f}, {5.5f, -1.2f, 1.0f}); break;
+        case WP_STATIC_RIFLE: magazine(m, 2.6f, -1.8f, 5, 0.6f); break;
+        default: magazine(m, 2.4f, -1.8f, 4, 0.15f); break;
+    }
+    m.smooth(35);
 }
 
 // ---------------------------------------------------------------- character
@@ -131,7 +164,23 @@ struct Ring {
 
 // Skins a stack of cross-sections. `color(center, normal)` picks the color of each facet.
 template <class F>
-void loft(MeshBuilder& m, const std::vector<Ring>& rings, int seg, float squareness, F color) {
+void loft(MeshBuilder& m, const std::vector<Ring>& coarse, int seg, float squareness, F color) {
+    // rounds the outline between the given sections without ever leaving their range
+    std::vector<Ring> rings;
+    constexpr int kSteps = 3;
+    for (size_t k = 0; k + 1 < coarse.size(); ++k) {
+        const Ring &p = coarse[k ? k - 1 : 0], &a = coarse[k], &b = coarse[k + 1], &n = coarse[std::min(k + 2, coarse.size() - 1)];
+        for (int i = 0; i < kSteps; ++i) {
+            float t = (float)i / kSteps;
+            auto mix = [&](float v0, float v1, float v2, float v3) {
+                float v = 0.5f * (2 * v1 + (v2 - v0) * t + (2 * v0 - 5 * v1 + 4 * v2 - v3) * t * t + (3 * v1 - v0 - 3 * v2 + v3) * t * t * t);
+                return clampf(v, std::min(v1, v2), std::max(v1, v2));
+            };
+            rings.push_back({lerpf(a.y, b.y, t), mix(p.front, a.front, b.front, n.front), mix(p.back, a.back, b.back, n.back),
+                             mix(p.half, a.half, b.half, n.half)});
+        }
+    }
+    rings.push_back(coarse.back());
     auto at = [&](const Ring& r, int i) {
         float a = 2.0f * kPi * (i + 0.5f) / seg, c = std::cos(a), s = std::sin(a);
         auto sq = [&](float v) { return std::copysign(std::pow(std::fabs(v), squareness), v); };
@@ -163,13 +212,13 @@ void flap(MeshBuilder& m, const Vec3& a, const Vec3& b, const Vec3& c) {
 
 void buildHead(MeshBuilder& m) {
     m.setColor(kSkin);
-    m.cylinder({-0.8f, 43.5f, 0}, 2.5f, 5.5f, 8, false);
+    m.cylinder({-0.8f, 43.5f, 0}, 2.5f, 5.5f, 16, false);
     // chin, jaw, mouth, cheekbones, eye line, brow, forehead, crown
     const std::vector<Ring> skull = {{46.6f, 3.9f, -0.6f, 1.7f}, {47.5f, 4.9f, -1.6f, 2.5f}, {49.2f, 4.8f, -3.4f, 3.5f},
                                      {51.0f, 4.7f, -4.9f, 4.1f}, {52.5f, 4.9f, -5.4f, 4.6f}, {53.9f, 4.3f, -5.6f, 4.4f},
                                      {55.0f, 4.9f, -5.6f, 4.4f}, {56.8f, 4.3f, -5.3f, 4.2f}, {58.1f, 2.6f, -4.1f, 3.2f},
                                      {58.9f, 0.4f, -2.0f, 1.5f}};
-    loft(m, skull, 14, 0.86f, [](const Vec3& p, const Vec3&) {
+    loft(m, skull, 28, 0.86f, [](const Vec3& p, const Vec3&) {
         bool hair = p.y > 57.2f || (p.y > 55.6f && p.x < 3.2f) || (p.y > 50.6f && p.x < -1.6f) || (p.y > 53.4f && p.x < -0.2f);
         if (hair) return kHair;
         // a day of beard: jaw, chin and upper lip
@@ -189,7 +238,7 @@ void buildHead(MeshBuilder& m) {
     m.box({4.55f, 49.35f, -1.2f}, {4.95f, 49.7f, 1.2f});
     // ears
     m.setColor(kSkin);
-    for (float s : {-1.0f, 1.0f}) m.box({-1.5f, 51.6f, s > 0 ? 4.3f : -5.0f}, {0.2f, 54.4f, s > 0 ? 5.0f : -4.3f});
+    for (float s : {-1.0f, 1.0f}) m.bevelBox({-1.5f, 51.6f, s > 0 ? 4.1f : -5.0f}, {0.2f, 54.4f, s > 0 ? 5.0f : -4.1f}, 0.35f);
     // sunglasses: two wrapped lenses, bridge and temples
     for (float s : {-1.0f, 1.0f}) {
         auto z = [&](float v) { return s * v; };
@@ -211,7 +260,7 @@ void buildTorso(MeshBuilder& m) {
     const std::vector<Ring> jacket = {{23.0f, 5.2f, -5.4f, 7.6f}, {27.0f, 4.8f, -5.0f, 7.0f}, {32.0f, 4.7f, -4.6f, 6.7f},
                                       {38.0f, 5.4f, -5.0f, 8.4f}, {42.0f, 5.2f, -5.0f, 9.4f}, {44.6f, 3.6f, -4.2f, 8.0f},
                                       {46.0f, 2.2f, -3.2f, 3.6f}};
-    loft(m, jacket, 12, 0.72f, [](const Vec3& p, const Vec3&) { return p.y < 25.0f ? kSuitDark : kSuit; });
+    loft(m, jacket, 28, 0.72f, [](const Vec3& p, const Vec3&) { return p.y < 25.0f ? kSuitDark : kSuit; });
     // shirt front in the jacket opening
     m.setColor(kShirt);
     flap(m, {5.45f, 42.4f, -3.0f}, {5.45f, 42.4f, 3.0f}, {5.55f, 33.0f, 0});
@@ -236,34 +285,40 @@ void buildTorso(MeshBuilder& m) {
 
 void buildThigh(MeshBuilder& m) {
     m.setColor(kSuitDark);
-    m.cylinder({0, -rig::kThigh, 0}, 2.7f, rig::kThigh + 1.0f, 8, true, 3.7f);
-    m.sphere({0, -rig::kThigh, 0}, 2.75f, 4, 8);  // knee
+    m.cylinder({0, -rig::kThigh, 0}, 2.7f, rig::kThigh + 1.0f, 16, true, 3.7f);
+    m.sphere({0, -rig::kThigh, 0}, 2.75f, 8, 16);  // knee
 }
 
 void buildShin(MeshBuilder& m) {
     m.setColor(kSuitDark);
-    m.cylinder({0, -rig::kShin, 0}, 2.5f, rig::kShin, 8, true, 2.7f);
+    m.cylinder({0, -rig::kShin, 0}, 2.5f, rig::kShin, 16, true, 2.7f);
     m.setColor(kBlack);
     float sole = -rig::kShin - rig::kAnkle;
-    loft(m, {{sole, 6.8f, -3.0f, 2.2f}, {sole + 1.3f, 6.6f, -3.0f, 2.2f}, {sole + 2.9f, 2.4f, -2.6f, 1.9f}}, 10, 0.8f,
+    loft(m, {{sole, 6.8f, -3.0f, 2.2f}, {sole + 1.3f, 6.6f, -3.0f, 2.2f}, {sole + 2.9f, 2.4f, -2.6f, 1.9f}}, 20, 0.8f,
          [](const Vec3&, const Vec3&) { return Vec3{0.09f, 0.07f, 0.06f}; });
 }
 
 void buildUpperArm(MeshBuilder& m) {
     m.setColor(kSuit);
-    m.sphere({0, -0.4f, 0}, 3.0f, 4, 8);
-    m.cylinder({0, -rig::kUpperArm, 0}, 2.1f, rig::kUpperArm - 0.4f, 8, true, 2.9f);
-    m.sphere({0, -rig::kUpperArm, 0}, 2.15f, 4, 8);  // elbow
+    m.sphere({0, -0.4f, 0}, 3.0f, 8, 16);
+    m.cylinder({0, -rig::kUpperArm, 0}, 2.1f, rig::kUpperArm - 0.4f, 16, true, 2.9f);
+    m.sphere({0, -rig::kUpperArm, 0}, 2.15f, 8, 16);  // elbow
 }
 
 void buildForearm(MeshBuilder& m) {
     m.setColor(kSuit);
-    m.cylinder({0, -8.0f, 0}, 1.8f, 8.0f, 8, true, 2.1f);
+    m.cylinder({0, -8.0f, 0}, 1.8f, 8.0f, 16, true, 2.1f);
     m.setColor(kShirt);
-    m.cylinder({0, -8.7f, 0}, 1.55f, 0.8f, 8);
+    m.cylinder({0, -8.7f, 0}, 1.55f, 0.8f, 16);
     m.setColor(kSkin);
-    m.box({-1.1f, -11.6f, -1.4f}, {1.2f, -8.6f, 1.4f});
-    m.box({0.6f, -11.0f, -1.9f}, {1.7f, -9.2f, -1.0f});  // thumb
+    // a closed hand: palm, four fingers folded at the knuckles, thumb across
+    m.bevelBox({-1.0f, -10.9f, -1.5f}, {0.95f, -8.5f, 1.5f}, 0.45f);
+    for (int i = 0; i < 4; ++i) {
+        float z = -1.5f + i * 0.76f, shorter = (i == 0 || i == 3) ? 0.2f : 0.0f;
+        m.bevelBox({-0.4f, -12.0f + shorter, z}, {0.85f, -10.6f, z + 0.7f}, 0.24f);
+        m.bevelBox({-1.75f, -12.1f + shorter, z + 0.02f}, {-0.2f, -11.1f + shorter, z + 0.68f}, 0.24f);
+    }
+    m.bevelBox({-1.2f, -11.4f, -2.15f}, {0.4f, -9.2f, -1.4f}, 0.28f);
 }
 }  // namespace
 
@@ -291,13 +346,17 @@ void ModelLibrary::build() {
     for (auto& [id, make] : body) {
         m = MeshBuilder{};
         make(m);
+        m.smooth(50);
         models_[id].upload(m);
     }
 
-    for (int w = 0; w < WP_COUNT; ++w) {
+    for (int w = 0; w < WP_GRENADE; ++w) {
         m = MeshBuilder{};
         buildWeapon(w, m);
         models_[MDL_WEAPON_NOISE + w].upload(m);
+        m = MeshBuilder{};
+        buildMagazine(w, m);
+        models_[MDL_MAG_NOISE + w].upload(m);
     }
     // Clear coated glass, drawn blended inside the reflex ring.
     m = MeshBuilder{};
@@ -379,15 +438,16 @@ void ModelLibrary::build() {
 
     m = MeshBuilder{};  // fragmentation grenade, centered on its body
     m.setColor({0.25f, 0.29f, 0.16f});
-    m.sphere({0, 0, 0}, 1.75f, 6, 8);
+    m.sphere({0, 0, 0}, 1.75f, 12, 20);
     m.setColor({0.18f, 0.21f, 0.12f});
-    for (float y : {-0.75f, 0.0f, 0.75f}) m.cylinder({0, y - 0.14f, 0}, 1.82f - std::fabs(y) * 0.2f, 0.28f, 8);  // scored bands
+    for (float y : {-0.75f, 0.0f, 0.75f}) m.cylinder({0, y - 0.14f, 0}, 1.82f - std::fabs(y) * 0.2f, 0.28f, 20);  // scored bands
     m.setColor({0.36f, 0.36f, 0.33f});
-    m.cylinder({0, 1.5f, 0}, 0.75f, 0.9f, 8);                  // fuse
-    m.box({-0.35f, 2.2f, -0.35f}, {1.6f, 2.5f, 0.35f});        // safety lever
-    m.box({1.5f, -0.6f, -0.35f}, {1.95f, 2.5f, 0.35f});
+    m.cylinder({0, 1.5f, 0}, 0.75f, 0.9f, 16);                  // fuse
+    block(m, {-0.35f, 2.2f, -0.35f}, {1.6f, 2.5f, 0.35f});        // safety lever
+    block(m, {1.5f, -0.6f, -0.35f}, {1.95f, 2.5f, 0.35f});
     m.setColor({0.9f, 0.7f, 0.15f});
-    m.cylinder({0, 1.35f, 0}, 1.15f, 0.2f, 8);                 // marking
+    m.cylinder({0, 1.35f, 0}, 1.15f, 0.2f, 20);                // marking
+    m.smooth(40);
     models_[MDL_GRENADE].upload(m);
     LOGI("model library built");
 }

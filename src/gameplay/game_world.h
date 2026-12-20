@@ -27,7 +27,7 @@ enum class EventType : uint8_t {
     Respawn,         // a=player, p0=pos
     JumpPad,         // a=player, p0=pos
     Jump,            // a=player, p0=pos
-    Pain,            // a=player, p0=pos, c=health
+    Pain,            // a=player, b=attacker(255=world), c=damage, p0=pos, p1=where it came from
     MatchStart,
     MatchEnd,        // a=winner
     Countdown,       // a=seconds
@@ -65,11 +65,13 @@ struct Player {
     bool alive = false;
     uint8_t weapon = WP_NOISE;
     bool hasWeapon[WP_COUNT] = {true};
-    int ammo[WP_COUNT] = {};
+    int ammo[WP_COUNT] = {};    // total carried, including the magazine
+    int mag[WP_COUNT] = {};     // loaded rounds
+    float reloadMs = 0;         // time into the reload, 0 = not reloading
+    uint8_t prevWeapon = WP_NOISE;  // drawn again after the last grenade
     float weaponReadyMs = 0;    // ms until weapon may fire again
     float autoSpread = 0;
     float aimMs = 0;            // how far the optic is raised (0..kAimTimeMs)
-    int grenades = 0;
     float throwMs = 0;          // grenade throw in progress, see stepThrow()
     int respawnMs = 0;          // time since death
     int spawnProtectMs = 0;
@@ -77,6 +79,10 @@ struct Player {
     uint32_t lastCmdSeq = 0;    // last executed command
     uint8_t lastButtons = 0;
     int lastAttacker = -1;
+    uint32_t lastHurtMs = 0;    // last damage taken from another player
+    bool fixedSpawn = false;    // test room targets come back where they were placed
+    Vec3 fixedPos;
+    float fixedYaw = 0;
     uint8_t spawnCount = 0;     // increments on every respawn (clients snap view on change)
     int decayAccumMs = 0;
     bool firedThisTick = false;
@@ -111,6 +117,7 @@ struct MatchRules {
     int timeLimitSec = 600;
     int fragLimit = 30;
     bool autoHop = true;
+    bool sandbox = false;  // test room: always live, humans carry everything and never run dry
 };
 
 class GameWorld {
@@ -123,6 +130,7 @@ public:
 
     int addPlayer(const std::string& name, bool bot, int botSkill = 3);
     void removePlayer(int id);
+    void placePlayer(int id, const Vec3& pos, float yaw);  // respawns it there, now and after every death
 
     // Executes one tick worth of input for a player (movement + weapons).
     void runPlayerCmd(int id, const UserCmd& cmd);
@@ -161,6 +169,7 @@ public:
 
     // Hitscan helper used by weapons and bots (line of sight).
     bool visible(const Vec3& a, const Vec3& b) const;
+    void hurtPlayer(int id, int amount, const Vec3& dir) { damage(id, -1, amount, dir, 0, WP_NOISE); }
     void killPlayer(int id, int attacker, int weapon, bool head = false);
 
 private:

@@ -7,7 +7,7 @@ namespace da {
 
 constexpr int kMaxPlayers = 16;
 constexpr int kMaxNameLen = 16;
-constexpr uint16_t kProtocolVersion = 6;
+constexpr uint16_t kProtocolVersion = 7;
 constexpr uint16_t kDefaultPort = 27960;
 
 // ---------------------------------------------------------------- weapons
@@ -17,6 +17,7 @@ enum Weapon : uint8_t {
     WP_SNIPER = 2,       // SIGNOFF: scoped bolt-action rifle
     WP_STATIC_RIFLE = 3, // HARDLINE: full-size automatic rifle
     WP_CUTTER = 4,       // CROSSTALK: compact, fast automatic
+    WP_GRENADE = 5,      // hand grenade: hold fire to raise the arm, let go to throw
     WP_COUNT
 };
 
@@ -32,22 +33,29 @@ struct WeaponDef {
     float adsSpread;    // radians, fully aimed (only used when adsZoom > 1)
     float range;
     float adsZoom;      // magnification when aiming; 1 = the weapon has no optic
+    int magSize;        // rounds per magazine; 0 = the weapon is not reloaded
+    int reloadMs;
 };
 
 inline const WeaponDef& weaponDef(int w) {
     static const WeaponDef defs[WP_COUNT] = {
-        {"DROPOUT", 100, 15, 2.0f, 200, 100, 50, 0.022f, 0.0025f, 4096.0f, 2.2f},
-        {"BLACKOUT", 800, 100, 1.0f, 30, 0, 10, 0.0f, 0.0f, 0.0f, 1.0f},
-        {"SIGNOFF", 1300, 80, 2.5f, 20, 0, 6, 0.045f, 0.0f, 8192.0f, 4.5f},
-        {"HARDLINE", 100, 21, 2.0f, 180, 0, 45, 0.014f, 0.014f, 4096.0f, 1.0f},
-        {"CROSSTALK", 75, 15, 2.0f, 240, 0, 60, 0.026f, 0.026f, 3072.0f, 1.0f},
+        {"DROPOUT", 100, 24, 2.5f, 200, 100, 50, 0.015f, 0.0020f, 4096.0f, 2.2f, 25, 1600},
+        {"BLACKOUT", 800, 120, 1.0f, 24, 0, 8, 0.0f, 0.0f, 0.0f, 1.0f, 4, 2200},
+        {"SIGNOFF", 1200, 95, 2.5f, 25, 0, 10, 0.045f, 0.0f, 8192.0f, 4.5f, 5, 2500},
+        {"HARDLINE", 100, 32, 2.5f, 180, 0, 60, 0.012f, 0.012f, 4096.0f, 1.0f, 30, 2000},
+        {"CROSSTALK", 75, 20, 2.0f, 256, 0, 64, 0.021f, 0.021f, 3072.0f, 1.0f, 32, 1700},
+        {"GRENADE", 0, 130, 1.0f, 4, 2, 2, 0.0f, 0.0f, 0.0f, 1.0f, 0, 0},
     };
     return defs[w < 0 || w >= WP_COUNT ? 0 : w];
 }
 inline bool weaponHasOptic(int w) { return weaponDef(w).adsZoom > 1.0f; }
 
 constexpr float kAimTimeMs = 180.0f;       // hip to fully aimed
-constexpr float kArmorAbsorb = 0.5f;       // share of damage taken by armor while it lasts
+constexpr float kArmorAbsorb = 0.35f;      // share of damage taken by armor while it lasts
+
+// Ammunition is counted in total; the magazine holds a part of it. A reload tops the magazine up.
+inline bool canReload(int w, int mag, int ammo) { return mag < weaponDef(w).magSize && ammo > mag; }
+inline int fullMag(int w, int ammo) { return weaponDef(w).magSize < ammo ? weaponDef(w).magSize : ammo; }
 
 // Next owned weapon from `current` in direction `dir` (+1/-1), wrapping around. Weapons missing
 // from `mask` are skipped; returns `current` when nothing else is owned.
@@ -66,15 +74,13 @@ constexpr float kRocketKnockback = 5.0f;     // velocity (u/s) per point of spla
 constexpr float kSelfDamageScale = 0.5f;
 
 // ---------------------------------------------------------------- hand grenades
-// Not a weapon slot: thrown with its own button while any weapon is held.
-constexpr int kGrenadeStart = 2, kGrenadeMax = 4, kGrenadePickup = 2;
+// A weapon slot like the others; its ammunition is the number of grenades carried.
 constexpr int kGrenadeFuseMs = 1900;           // counted from the release
 constexpr float kGrenadeRadius = 2.5f;         // collision size
 constexpr float kGrenadeGravity = 700.0f;
 constexpr float kGrenadeSpeed = 820.0f, kGrenadeLift = 140.0f;
 constexpr float kGrenadeSplashRadius = 220.0f;
 constexpr int kGrenadeSplashDamage = 130;
-constexpr int kKillGrenade = WP_COUNT;         // "weapon" of a grenade kill
 
 // Throw timeline. The arm goes up and waits there while the button is held; letting go swings it
 // forward and the grenade leaves the hand at kThrowReleaseMs.
@@ -94,8 +100,6 @@ inline bool stepThrow(float& ms, bool held, bool canStart, float tickMs) {
     if (ms >= kThrowTotalMs) ms = 0;
     return released;
 }
-
-inline const char* killName(int w) { return w == kKillGrenade ? "GRENADE" : weaponDef(w).name; }
 
 // ---------------------------------------------------------------- items
 enum ItemType : uint8_t {

@@ -19,13 +19,15 @@ namespace da {
 
 namespace {
 
-enum Bind { B_FORWARD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_ALTJUMP, B_CROUCH, B_W1, B_W2, B_W3, B_W4, B_W5, B_NEXTW, B_SCORES, B_CHAT, B_FIRE, B_ADS, B_GRENADE, B_COUNT };
+const char* const kTestRoomMap = "testroom";
+
+enum Bind { B_FORWARD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_ALTJUMP, B_CROUCH, B_W1, B_W2, B_W3, B_W4, B_W5, B_W6, B_NEXTW, B_SCORES, B_CHAT, B_FIRE, B_ADS, B_RELOAD, B_COUNT };
 const char* kBindCvars[B_COUNT] = {"bind_forward", "bind_back",   "bind_left", "bind_right", "bind_jump",
-                                   "bind_jump_mouse", "bind_crouch", "bind_weapon1", "bind_weapon2", "bind_weapon3", "bind_weapon4", "bind_weapon5", "bind_nextweapon",
-                                   "bind_scores", "bind_chat", "bind_fire", "bind_ads", "bind_grenade"};
-const char* kBindDefaults[B_COUNT] = {"W", "S", "A", "D", "Space", "Left Alt", "Left Ctrl", "1", "2", "3", "4", "5", "Q", "Tab", "T", "Mouse 1", "Mouse 2", "G"};
+                                   "bind_jump_mouse", "bind_crouch", "bind_weapon1", "bind_weapon2", "bind_weapon3", "bind_weapon4", "bind_weapon5", "bind_weapon6", "bind_nextweapon",
+                                   "bind_scores", "bind_chat", "bind_fire", "bind_ads", "bind_reload"};
+const char* kBindDefaults[B_COUNT] = {"W", "S", "A", "D", "Space", "Left Alt", "Left Ctrl", "1", "2", "3", "4", "5", "6", "Q", "Tab", "T", "Mouse 1", "Mouse 2", "R"};
 const char* kBindLabels[B_COUNT] = {"FORWARD", "BACK", "STRAFE LEFT", "STRAFE RIGHT", "JUMP", "ALT JUMP", "CROUCH", "DROPOUT",
-                                    "BLACKOUT", "SIGNOFF", "HARDLINE", "CROSSTALK", "NEXT WEAPON", "ROSTER", "CHAT", "FIRE", "AIM / SCOPE", "GRENADE (HOLD / LET GO)"};
+                                    "BLACKOUT", "SIGNOFF", "HARDLINE", "CROSSTALK", "GRENADE", "NEXT WEAPON", "ROSTER", "CHAT", "FIRE", "AIM / SCOPE", "RELOAD"};
 
 int parseBinding(const std::string& name) {
     if (name == "Mouse 1") return -1;
@@ -62,7 +64,8 @@ const char* kStandBy[] = {
 
 std::vector<std::string> listMaps() {
     std::vector<std::string> out;
-    for (std::string f : fsListDir(fsDataPath("maps"), ".dam")) out.push_back(f.substr(0, f.size() - 4));
+    for (std::string f : fsListDir(fsDataPath("maps"), ".dam"))
+        if (f != std::string(kTestRoomMap) + ".dam") out.push_back(f.substr(0, f.size() - 4));  // has its own menu entry
     if (out.empty()) out.push_back("sublevel9");
     return out;
 }
@@ -90,6 +93,7 @@ void defaults(Config& c) {
     def("r_scale", "0.5");
     def("r_quality", "1");
     def("r_nearest", "1");
+    def("r_msaa", "4");
     def("r_affine", "1");
     def("r_vertex_snap", "1");
     def("r_exposure", "1.0");
@@ -106,7 +110,7 @@ void defaults(Config& c) {
     def("fx_distortion_amount", "0.35");
     def("fx_persistence", "1");
     def("fx_persistence_amount", "0.3");
-    for (const char* key : {"fx_crt", "fx_scanlines", "fx_curvature", "fx_interlace", "fx_vignette"}) c.erase(key);
+    for (const char* key : {"fx_crt", "fx_scanlines", "fx_curvature", "fx_interlace", "fx_vignette", "bind_grenade"}) c.erase(key);
     def("snd_master", "0.8");
     def("snd_sfx", "1.0");
     def("snd_ambience", "0.7");
@@ -159,12 +163,14 @@ void GameApp::loadConfig(int argc, char** argv) {
             if (b != B_ALTJUMP && cfg_.getString(kBindCvars[b]) == kBindDefaults[B_ALTJUMP]) cfg_.set("bind_jump_mouse", "");
         LOGI("Mouse 2 was bound to both jump and aim; alternate jump is now '%s'", cfg_.getString("bind_jump_mouse").c_str());
     }
-    // Settings saved before grenades existed may already use their default key for something else.
+    // Controls that are newer than the saved settings may find their default key already in use.
     Config saved;
     saved.loadFile(fsUserDir() + "/client.cfg");
-    if (!saved.has("bind_grenade"))
+    for (Bind added : {B_W6, B_RELOAD}) {
+        if (saved.has(kBindCvars[added])) continue;
         for (int b = 0; b < B_COUNT; ++b)
-            if (b != B_GRENADE && saved.getString(kBindCvars[b]) == kBindDefaults[B_GRENADE]) cfg_.set("bind_grenade", "");
+            if (b != added && saved.getString(kBindCvars[b]) == kBindDefaults[added]) cfg_.set(kBindCvars[added], "");
+    }
     fileCfg_ = cfg_;
     argCfg_.applyArgs(argc, argv);
     cfg_.applyArgs(argc, argv);
@@ -175,7 +181,7 @@ void GameApp::saveConfig() {
     Config out;
     for (const auto& [k, v] : cfg_.all()) {
         // launch-only / automation arguments are never persisted
-        static const char* kTransient[] = {"autostart", "connect", "attract_spawn", "attract_cam", "screenshot", "screenshot_at", "quit_after", "debug_muzzle_at", "debug_ads", "debug_weapon", "debug_fire", "debug_aim", "debug_lineup", "debug_throw", "debug_grenade_at", "debug_pos", "log", "log_debug", "data", "config"};
+        static const char* kTransient[] = {"autostart", "connect", "attract_spawn", "attract_cam", "screenshot", "screenshot_at", "quit_after", "debug_muzzle_at", "debug_ads", "debug_weapon", "debug_fire", "debug_aim", "debug_lineup", "debug_throw", "debug_grenade_at", "debug_pos", "debug_reload", "debug_reload_at", "debug_hurt_at", "debug_target_at", "log", "log_debug", "data", "config"};
         if (std::find(std::begin(kTransient), std::end(kTransient), k) != std::end(kTransient)) continue;
         // a command-line override that was not changed in the menus applies to this run only
         if (argCfg_.has(k) && argCfg_.getString(k) == v) {
@@ -319,6 +325,7 @@ bool GameApp::init(int argc, char** argv) {
 
     std::string autostart = cfg_.getString("autostart");
     if (autostart == "sp") startSinglePlayer();
+    else if (autostart == "test") startSinglePlayer(true);
     else if (autostart == "host") startHost();
     else if (!cfg_.getString("connect").empty()) joinAddress(cfg_.getString("connect"));
     return true;
@@ -438,7 +445,7 @@ void GameApp::onWheel(const SDL_MouseWheelEvent& e) {
     int slots[WP_COUNT];
     for (int w = 0; w < WP_COUNT; ++w) slots[w] = binds_[B_W1 + w];
     bool otherUse = false;
-    for (int b = 0; b < B_COUNT; ++b) otherUse |= binds_[b] == code && b != B_NEXTW && (b < B_W1 || b > B_W5);
+    for (int b = 0; b < B_COUNT; ++b) otherUse |= binds_[b] == code && b != B_NEXTW && (b < B_W1 || b > B_W6);
     if (otherUse) {
         wheelPulse_ = code;
         wheelPulseLeft_ = 1.5f * kTickDt;
@@ -694,6 +701,11 @@ void GameApp::handleKey(SDL_Scancode sc, bool down, bool repeat) {
         if (state_ != AppState::InGame) return;
         if ((int)sc == binds_[B_SCORES]) showScores_ = down;
         if (!down || repeat) return;
+        if (testRoom_) {
+            if (sc == SDL_SCANCODE_F5) session_.sendCommand(ClientCommand::AddTarget);
+            if (sc == SDL_SCANCODE_F6) session_.sendCommand(ClientCommand::AddFighter);
+            if (sc == SDL_SCANCODE_F7) session_.sendCommand(ClientCommand::ClearBots);
+        }
         pressGameBind((int)sc);
     } else if (state_ == AppState::Menu && down && !repeat && sc == SDL_SCANCODE_ESCAPE && !menuOpen_) {
         openMainMenu();
@@ -724,10 +736,16 @@ InputSample GameApp::gatherInput() {
     if (held(B_FIRE) || fireHeld()) in.buttons |= BTN_ATTACK;
     if (held(B_JUMP) || held(B_ALTJUMP) || (gamepad_ && SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_SOUTH))) in.buttons |= BTN_JUMP;
     if (adsHeld()) in.buttons |= BTN_AIM;
-    float throwAt = cfg_.getFloat("debug_grenade_at", -1);  // dev: tap the grenade button at this time
-    if (held(B_GRENADE) || (gamepad_ && SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_WEST)) ||
-        (throwAt >= 0 && time_ >= throwAt && time_ < throwAt + 0.05))
-        in.buttons |= BTN_GRENADE;
+    if (held(B_RELOAD) || (gamepad_ && SDL_GetGamepadButton(gamepad_, SDL_GAMEPAD_BUTTON_WEST))) in.buttons |= BTN_RELOAD;
+    if (cfg_.has("debug_grenade_at")) {  // dev: take the grenade out half a second early, tap fire at this time
+        double since = time_ - cfg_.getFloat("debug_grenade_at", 0);
+        if (since > -0.5) in.weapon = (uint8_t)(wishWeapon_ = WP_GRENADE);
+        if (since >= 0 && since < 0.05) in.buttons |= BTN_ATTACK;
+    }
+    if (cfg_.has("debug_reload_at")) {  // dev: reload at this time
+        double since = time_ - cfg_.getFloat("debug_reload_at", 0);
+        if (since >= 0 && since < 0.05) in.buttons |= BTN_RELOAD;
+    }
     wheelPulseLeft_ -= frameDt_;
     if (wheelPulseLeft_ <= 0) wheelPulse_ = 0;
     return in;
@@ -753,6 +771,7 @@ void GameApp::endSession(const std::string& reason) {
     session_.disconnect();
     stopLocalServer();
     kind_ = SessionKind::None;
+    testRoom_ = false;
     waitingForHost_ = false;
     state_ = AppState::Menu;
     chatting_ = false;
@@ -790,8 +809,9 @@ void GameApp::beginConnect(const std::string& host, uint16_t port) {
     updateMouseCapture();
 }
 
-void GameApp::startSinglePlayer() {
+void GameApp::startSinglePlayer(bool testRoom) {
     endSession("");
+    testRoom_ = testRoom;
     ServerConfig sc;
     sc.name = "LOCAL LOOP";
     sc.bindAddress = "127.0.0.1";
@@ -801,6 +821,12 @@ void GameApp::startSinglePlayer() {
     sc.timeLimitSec = std::clamp(cfg_.getInt("sp_timelimit", 10), 0, 60) * 60;
     sc.fragLimit = std::clamp(cfg_.getInt("sp_fraglimit", 20), 0, 200);
     sc.map = cfg_.getString("sp_map", "sublevel9");
+    if (testRoom) {
+        sc.sandbox = true;
+        sc.map = kTestRoomMap;
+        sc.maxPlayers = 12;
+        sc.bots = sc.timeLimitSec = sc.fragLimit = 0;
+    }
     sc.allowClientRestart = true;
     sc.allowPause = true;
     renderLoading("TUNING TO THE LOCAL LOOP", "MAPPING CORRIDORS FOR THE MACHINES", 0.5f);
@@ -926,6 +952,10 @@ void GameApp::updateSession(double dt) {
         // follow the server's switch away from an empty weapon
         const SnapshotMsg& sn = session_.lastSnapshot();
         if (sn.weapon != wishWeapon_ && sn.ammo[wishWeapon_] == 0 && sn.ammo[sn.weapon] > 0 && fireHeld()) wishWeapon_ = sn.weapon;
+        if (float at = cfg_.getFloat("debug_target_at", -1); testRoom_ && at >= 0 && time_ >= at) {  // dev: press F5 once
+            cfg_.erase("debug_target_at");
+            session_.sendCommand(ClientCommand::AddTarget);
+        }
         if (localServer_ && cfg_.has("debug_weapon")) {  // dev (local loop only): hold weapon N, optionally at a fixed view
             int held = cfg_.getInt("debug_weapon");  // -1: carry everything, select normally
             Player& me = localServer_->world()->players()[session_.clientId()];
@@ -933,8 +963,15 @@ void GameApp::updateSession(double dt) {
                 if (held >= 0 && w != held) continue;
                 me.hasWeapon[w] = true;
                 me.ammo[w] = weaponDef(w).maxAmmo;
+                if (!cfg_.has("debug_reload_at")) me.mag[w] = weaponDef(w).magSize;
+                else if (time_ < cfg_.getFloat("debug_reload_at")) me.mag[w] = 1;
             }
-            if (held >= 0) selectWeapon(std::min(held, WP_COUNT - 1));
+            if (float at = cfg_.getFloat("debug_hurt_at", -1); at >= 0 && time_ >= at) {  // dev: one shot from the right
+                cfg_.erase("debug_hurt_at");
+                Vec3 dir = yawToRight(yaw_) * -1.0f;
+                localServer_->world()->hurtPlayer(session_.clientId(), 45, dir);
+            }
+            if (held >= 0 && !cfg_.has("debug_grenade_at")) selectWeapon(std::min(held, WP_COUNT - 1));
             float ay, ap;
             if (std::sscanf(cfg_.getString("debug_aim").c_str(), "%f,%f", &ay, &ap) == 2) { yaw_ = ay; pitch_ = ap; }
             Vec3 at;
@@ -1142,6 +1179,15 @@ void GameApp::renderGame(float t) {
                 p.yaw = yaw_ + cfg_.getFloat("debug_throw", 90);
                 p.anim = {};
                 p.anim.throwMs = moments[i];
+                p.weapon = WP_GRENADE;
+            }
+            if (cfg_.has("debug_reload")) {  // six moments of a reload
+                const float moments[] = {0.15f, 0.3f, 0.42f, 0.55f, 0.66f, 0.83f};
+                p.velocity = {};
+                p.yaw = yaw_ + cfg_.getFloat("debug_reload", 90);
+                p.anim = {};
+                p.anim.reload = moments[i];
+                p.weapon = std::max(0, cfg_.getInt("debug_weapon", 0));
             }
             v.players.push_back(p);
         }
@@ -1160,6 +1206,8 @@ void GameApp::renderGame(float t) {
     h.frameMs = frameMs_;
     h.showScores = showScores_;
     h.netGraph = cfg_.getBool("cl_netgraph", true);
+    h.testRoom = testRoom_;
+    h.reloadKey = cfg_.getString(kBindCvars[B_RELOAD]);
     h.crosshair = cfg_.getInt("cl_crosshair", 1);
     h.chatting = chatting_;
     h.chatInput = chatBuf_;
@@ -1354,6 +1402,7 @@ std::shared_ptr<MenuPage> GameApp::singlePlayerPage() {
     std::vector<std::string> maps = listMaps();
     p->items = {
         action("BEGIN PROGRAM", [this] { startSinglePlayer(); }, "START THE MATCH"),
+        action("TEST ROOM", [this] { startSinglePlayer(true); }, "EVERY WEAPON, ENDLESS AMMO, BOTS ON DEMAND"),
         spacer(),
         choice("MACHINE CONTESTANTS", "sp_bots", numbers(1, 7), numbers(1, 7), nullptr, "NUMBER OF BOTS"),
         choice("MACHINE TEMPERAMENT", "sp_skill", skills, skillVals, nullptr, "BOT DIFFICULTY: REACTION, AIM, MOVEMENT"),
@@ -1464,6 +1513,7 @@ std::shared_ptr<MenuPage> GameApp::videoPage() {
         choice("QUALITY", "r_quality", {"LOW", "MEDIUM", "HIGH"}, {"0", "1", "2"}, apply, "LIGHTING DENSITY, PARTICLES, BLOB SHADOWS"),
         slider("EXPOSURE", "r_exposure", 0.5f, 1.8f, 0.05f, 2, apply),
         spacer(),
+        choice("EDGE SMOOTHING", "r_msaa", {"OFF", "2X", "4X"}, {"1", "2", "4"}, apply, "SMOOTHS JAGGED OUTLINES (MSAA)"),
         toggle("NEAREST TEXTURES", "r_nearest", apply, "UNFILTERED LOW-RES TEXELS"),
         toggle("AFFINE TEXTURES", "r_affine", apply, "PERSPECTIVE-INCORRECT TEXTURE WOBBLE"),
         toggle("VERTEX SNAPPING", "r_vertex_snap", apply, "JITTERY LOW-PRECISION GEOMETRY"),
@@ -1588,6 +1638,18 @@ std::shared_ptr<MenuPage> GameApp::inGamePage() {
             session_.sendCommand(ClientCommand::Suicide);
             closeMenu();
         }));
+    if (testRoom_) {
+        p->subtitle = "TEST ROOM. EVERY WEAPON, ENDLESS AMMO.";
+        std::vector<std::string> skills, values;
+        for (int i = 1; i <= 5; ++i) { skills.push_back(botSkillName(i)); values.push_back(std::to_string(i)); }
+        auto send = [this](ClientCommand c) { return [this, c] { session_.sendCommand(c); closeMenu(); }; };
+        p->items.push_back(spacer());
+        p->items.push_back(action("ADD TARGET (F5)", send(ClientCommand::AddTarget), "STANDS STILL WHERE YOU ARE LOOKING"));
+        p->items.push_back(action("ADD FIGHTING BOT (F6)", send(ClientCommand::AddFighter), "MOVES AND SHOOTS BACK"));
+        p->items.push_back(choice("BOT TEMPERAMENT", "sp_skill", skills, values, [this] { if (localServer_) localServer_->setBotSkill(cfg_.getInt("sp_skill", 2)); }, "FOR BOTS ADDED FROM NOW ON"));
+        p->items.push_back(action("CLEAR BOTS (F7)", send(ClientCommand::ClearBots)));
+        p->items.push_back(spacer());
+    }
     p->items.push_back(action("SETTINGS", [this] { menu_.push(settingsPage()); }));
     p->items.push_back(spacer());
     p->items.push_back(action(kind_ == SessionKind::Hosted ? "STOP BROADCAST" : "LEAVE", [this] {

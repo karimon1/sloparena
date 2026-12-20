@@ -31,6 +31,12 @@ void UIDraw::rect(float x, float y, float w, float h, const Vec4& c) {
     quad(x, y, x + w, y + h, u, v, u, v, c, 0);
 }
 
+void UIDraw::gradient(float x, float y, float w, float h, const Vec4& c0, const Vec4& c1, bool horizontal) {
+    const Vec2 uv{font_.whiteU(), font_.whiteV()};
+    V a{{x, y, 0}, uv, c0}, b{{x + w, y, 0}, uv, horizontal ? c1 : c0}, c{{x + w, y + h, 0}, uv, c1}, d{{x, y + h, 0}, uv, horizontal ? c0 : c1};
+    verts_.insert(verts_.end(), {a, b, c, a, c, d});
+}
+
 void UIDraw::rectOutline(float x, float y, float w, float h, float t, const Vec4& c) {
     rect(x, y, w, t, c);
     rect(x, y + h - t, w, t, c);

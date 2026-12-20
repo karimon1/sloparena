@@ -369,12 +369,10 @@ prop totem -2100 0 -400 0 1.2
 prop cabinet -1730 0 -420 0 1
 prop cabinet -1730 0 -360 0 1
 prop cooler -830 0 420 180 1
-prop camera -620 0 -200 45 1.3
 prop speaker 1100 0 -980 180 1.5
 prop speaker -720 0 980 0 1.5
 prop totem 1000 0 980 180 1.4
 prop head 1760 96 60 180 1
 prop crt 2300 224 400 180 1
 prop crt 2300 224 -400 180 1
-prop camera 1250 224 720 300 1.2
 prop cabinet 1700 0 1240 270 1

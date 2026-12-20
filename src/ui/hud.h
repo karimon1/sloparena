@@ -29,14 +29,18 @@ struct HudData {
     // vitals
     int health = 100, armor = 0;
     int weapon = 0;
+    unsigned weaponMask = 1;
     int grenades = 0;
-    int ammo = 0;              // held weapon
+    int mag = 0, reserve = 0;  // held weapon: loaded rounds, rounds left to load
+    float reload = 0;          // 0..1, 0 = not reloading
+    std::string reloadKey;
     float weaponNameAge = 99;  // seconds since it was drawn
     bool alive = true;
     float respawnIn = 0;
     // match
     MatchState matchState = MatchState::Warmup;
     int timeLeftMs = 0;
+    bool timeLimited = true;
     int fragLimit = 0;
     int myId = -1;
     const ScoresMsg* scores = nullptr;
@@ -53,7 +57,11 @@ struct HudData {
     // effects
     float hitMarker = 0;
     bool hitMarkerHead = false;
-    float damageDir = 0;
+    bool hitMarkerKill = false;
+    float hurtEdge[4] = {};    // red at the top, right, bottom and left edge, 0..1
+    std::vector<std::pair<float, float>> hurtFrom;  // direction relative to the view (degrees, + = right), strength
+    bool testRoom = false;
+    std::string testLine;
     float speed = 0;
     int crosshair = 1;
     float redDot = 0, scope = 0;  // optic raised, 0..1

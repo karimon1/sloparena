@@ -117,12 +117,14 @@ TEST(net_two_clients_synchronize_gameplay) {
     // ---- combat synchronization: ALPHA kills BRAVO; both clients learn about it
     w.players()[a.clientId()].hasWeapon[WP_SNIPER] = true;
     w.players()[a.clientId()].ammo[WP_SNIPER] = 10;
+    w.players()[a.clientId()].mag[WP_SNIPER] = 5;
     w.players()[b.clientId()].spawnProtectMs = 0;
     w.players()[b.clientId()].health = 1;
     h.pump(6.0, [&] { return w.matchState() == MatchState::Live; });  // warmup end respawns everyone
     CHECK(w.matchState() == MatchState::Live);
     w.players()[a.clientId()].hasWeapon[WP_SNIPER] = true;
     w.players()[a.clientId()].ammo[WP_SNIPER] = 10;
+    w.players()[a.clientId()].mag[WP_SNIPER] = 5;
     w.players()[b.clientId()].spawnProtectMs = 0;
     w.players()[b.clientId()].health = 1;
     // place both under the west balcony with a clear line of sight (server-side teleport)
@@ -325,6 +327,7 @@ TEST(net_headshot_reported_identically_to_every_client) {
     Player &pa = w.players()[a.clientId()], &pb = w.players()[b.clientId()];
     pa.hasWeapon[WP_SNIPER] = true;
     pa.ammo[WP_SNIPER] = 5;
+    pa.mag[WP_SNIPER] = 5;
     pa.pm = pb.pm = PlayerMove{};
     pa.pm.origin = {-420, 0.5f, 250};
     pb.pm.origin = {-420, 0.5f, -250};
@@ -424,14 +427,16 @@ TEST(net_grenade_throw_is_seen_by_the_other_client) {
     a.takeLocalEvents();
 
     // the arm goes up and stays up while the button is held, on the other client too
-    h.inputs[0].buttons = BTN_GRENADE;
+    h.inputs[0].weapon = WP_GRENADE;
+    h.pump(0.5);
+    h.inputs[0].buttons = BTN_ATTACK;
     h.pump(0.8);
     const RemotePlayerView* seen = nullptr;
     auto views = b.remotePlayers();
     seen = findRemote(views, a.clientId());
     CHECK(seen && std::fabs(seen->throwMs - kThrowRaiseMs) <= 3.0f);
     CHECK_NEAR(a.localThrowMs(), kThrowRaiseMs, 0.1);
-    CHECK(w.projectiles().empty() && pa.grenades == kGrenadeStart);
+    CHECK(w.projectiles().empty() && pa.ammo[WP_GRENADE] == weaponDef(WP_GRENADE).startAmmo);
 
     h.inputs[0].buttons = 0;
     float lastThrow = kThrowRaiseMs;
@@ -455,7 +460,7 @@ TEST(net_grenade_throw_is_seen_by_the_other_client) {
     CHECK(swung);
     CHECK(flew);
     CHECK(latest.z < first.z - 200);
-    CHECK(a.lastSnapshot().grenades == kGrenadeStart - 1);
+    CHECK(a.lastSnapshot().ammo[WP_GRENADE] == weaponDef(WP_GRENADE).startAmmo - 1);
     bool predicted = false;
     for (const LocalEvent& e : a.takeLocalEvents()) predicted |= e.type == LocalEvent::Throw;
     CHECK(predicted);
@@ -473,4 +478,88 @@ TEST(net_grenade_throw_is_seen_by_the_other_client) {
     a.disconnect();
     b.disconnect();
     h.sv.stop();
+}
+
+TEST(net_reload_is_predicted_and_seen_by_the_other_client) {
+    Harness h;
+    std::string err;
+    CHECK(h.sv.start(testConfig(37989), err));
+    ClientSession a, b;
+    CHECK(a.connect("127.0.0.1", 37989, "SHOOTER", err));
+    CHECK(b.connect("127.0.0.1", 37989, "WATCHER", err));
+    h.clients = {&a, &b};
+    h.inputs.resize(2);
+    h.pump(4.0, [&] { return a.inGame() && b.inGame(); });
+    CHECK(a.inGame() && b.inGame());
+    if (!a.inGame() || !b.inGame()) return;
+    GameWorld& w = *h.sv.world();
+    h.pump(6.0, [&] { return w.matchState() == MatchState::Live; });
+    h.pump(0.5);
+    const WeaponDef& d = weaponDef(WP_NOISE);
+    CHECK(a.localMag() == d.magSize);
+    h.inputs[0].pitch = 80;
+    a.takeLocalEvents();
+    h.inputs[0].buttons = BTN_ATTACK;
+    // until just after the magazine is empty
+    h.pump(d.magSize * d.refireMs / 1000.0 + 0.4);
+    h.inputs[0].buttons = 0;
+    int fired = 0;
+    for (const LocalEvent& e : a.takeLocalEvents()) fired += e.type == LocalEvent::Fire;
+    CHECK(fired == d.magSize);  // not one phantom shot
+    CHECK(a.localReload() > 0);
+    float last = 0;
+    bool seen = false;
+    h.pump(d.reloadMs / 1000.0 + 0.3, [&] {
+        float now = a.localReload();
+        if (now > 0) CHECK(now >= last - 0.08f);
+        if (now > 0) last = now;
+        auto v = b.remotePlayers();
+        if (auto* r = findRemote(v, a.clientId())) seen |= r->reload > 0.4f && r->reload < 0.6f;
+        return false;
+    });
+    CHECK(last > 0.9f);
+    CHECK(seen);
+    CHECK(a.localReload() == 0);
+    CHECK(a.localMag() == d.magSize);
+    CHECK(a.lastSnapshot().ammo[WP_NOISE] == d.startAmmo - d.magSize);
+    a.disconnect();
+    b.disconnect();
+    h.sv.stop();
+}
+
+TEST(net_test_room_adds_and_clears_bots_only_when_allowed) {
+    for (bool sandbox : {true, false}) {
+        Harness h;
+        std::string err;
+        ServerConfig sc = testConfig(sandbox ? 37990 : 37991);
+        sc.sandbox = sandbox;
+        sc.bots = 0;
+        CHECK(h.sv.start(sc, err));
+        ClientSession a;
+        CHECK(a.connect("127.0.0.1", sc.port, "TESTER", err));
+        h.clients = {&a};
+        h.inputs.resize(1);
+        h.pump(4.0, [&] { return a.inGame(); });
+        GameWorld& w = *h.sv.world();
+        h.pump(0.3);
+        a.sendCommand(ClientCommand::AddTarget);
+        a.sendCommand(ClientCommand::AddFighter);
+        h.pump(0.5);
+        CHECK(w.playerCount() == (sandbox ? 3 : 1));
+        if (sandbox) {
+            int target = -1;
+            for (int i = 0; i < kMaxPlayers; ++i) if (w.players()[i].active && w.players()[i].fixedSpawn) target = i;
+            CHECK(target >= 0);
+            if (target >= 0) {
+                Vec3 at = w.players()[target].pm.origin;
+                h.pump(1.0);
+                CHECK(length(w.players()[target].pm.origin - at) < 2.0f);  // it stands still
+            }
+            a.sendCommand(ClientCommand::ClearBots);
+            h.pump(0.5);
+            CHECK(w.playerCount() == 1);
+        }
+        a.disconnect();
+        h.sv.stop();
+    }
 }

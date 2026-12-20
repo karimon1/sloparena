@@ -109,7 +109,9 @@ working directory. The run scripts set `SLOPARENA_DATA` to the checkout.
 ./run_game.sh --autostart=sp --debug_weapon=2 --debug_ads=1   # hold weapon 0-4 (-1: carry all), optic up (local loop only)
 ./run_game.sh --autostart=sp --debug_lineup=110      # character poses 110 units ahead
 #   also --debug_fire=1, --debug_aim=YAW,PITCH, --debug_muzzle_at=SECONDS, --debug_grenade_at=SECONDS,
-#   --debug_pos=X,Y,Z (with debug_weapon), --debug_throw=YAW (line-up shows a grenade throw)
+#   --debug_pos=X,Y,Z (with debug_weapon), --debug_throw=YAW (line-up shows a grenade throw),
+#   --debug_reload=YAW (line-up shows a reload), --debug_reload_at=SECONDS, --debug_hurt_at=SECONDS
+./run_game.sh --autostart=test --debug_target_at=2       # test room with one target
 SDL_VIDEODRIVER=offscreen ALSOFT_DRIVERS=null ./run_game.sh --fps_max=60 ...   # capture without a window or sound
 ./run_game.sh --log_debug=1 --log=/tmp/client.log
 ./run_server.sh --log_debug=1 --console=1

@@ -220,6 +220,25 @@ std::vector<int16_t> generate(SoundId id) {
             normalize(b, 0.95f);
             break;
         }
+        case SND_MAG_OUT:  // catch released, magazine sliding free
+            b = noiseBurst(0.2f, 3800, 0.01f, 61);
+            addTone(b, 0, 0.04f, 1500, 900, 0.5f, 1, 0.01f);
+            { Buf slide = noiseBurst(0.2f, 1500, 0.06f, 62); for (size_t i = 900; i < b.size(); ++i) b[i] += slide[i - 900] * 0.5f; }
+            normalize(b, 0.45f);
+            break;
+        case SND_MAG_IN:  // pushed home until it locks
+            b = noiseBurst(0.2f, 2400, 0.018f, 63);
+            addTone(b, 0, 0.09f, 240, 120, 0.9f, 0, 0.025f);
+            addTone(b, 0.045f, 0.04f, 1900, 1250, 0.45f, 1, 0.01f);
+            normalize(b, 0.55f);
+            break;
+        case SND_BOLT:  // drawn back, let go
+            b = noiseBurst(0.26f, 4500, 0.012f, 64);
+            addTone(b, 0, 0.05f, 1300, 1900, 0.4f, 1, 0.015f);
+            addTone(b, 0.11f, 0.05f, 2100, 1000, 0.6f, 1, 0.012f);
+            addTone(b, 0.11f, 0.08f, 300, 150, 0.6f, 0, 0.02f);
+            normalize(b, 0.5f);
+            break;
         case SND_IMPACT: {  // chip of masonry: click, then grit falling
             b = noiseBurst(0.16f, 5200, 0.012f, 17);
             Buf grit = noiseBurst(0.16f, 1800, 0.05f, 18);
@@ -234,9 +253,10 @@ std::vector<int16_t> generate(SoundId id) {
             normalize(b, 0.5f);
             break;
         case SND_HIT:  // confirmation tick, under the gun rather than over it
-            b = noiseBurst(0.08f, 4200, 0.006f, 41);
-            addTone(b, 0, 0.07f, 1250, 900, 0.8f, 0, 0.02f);
-            normalize(b, 0.42f);
+            b = noiseBurst(0.12f, 3600, 0.009f, 41);
+            addTone(b, 0, 0.1f, 330, 130, 1.1f, 0, 0.03f);  // a solid thump under the tick
+            addTone(b, 0, 0.06f, 1250, 900, 0.55f, 0, 0.018f);
+            normalize(b, 0.55f);
             break;
         case SND_HEADSHOT:  // the same tick with a ringing metallic top
             b = noiseBurst(0.3f, 6000, 0.008f, 43);
@@ -247,6 +267,7 @@ std::vector<int16_t> generate(SoundId id) {
             break;
         case SND_KILL:
             b = make(0.3f);
+            addTone(b, 0, 0.16f, 150, 60, 1.2f, 0, 0.05f);
             addTone(b, 0, 0.1f, 880, 880, 0.5f, 1, 0.05f);
             addTone(b, 0.1f, 0.18f, 1320, 1320, 0.5f, 1, 0.08f);
             normalize(b, 0.4f);
@@ -259,7 +280,8 @@ std::vector<int16_t> generate(SoundId id) {
                 ph += (260.0f + std::sin(t * 90.0f) * 60.0f) / kRate;
                 b[i] = std::tanh(saw(ph) * 4.0f) * env(t, 0.005f, 0.07f) + rng.range(-0.2f, 0.2f) * env(t, 0.0f, 0.05f);
             }
-            normalize(b, 0.45f);
+            addTone(b, 0, 0.16f, 110, 48, 1.4f, 0, 0.05f);  // the blow itself
+            normalize(b, 0.6f);
             break;
         }
         case SND_DEATH: {
