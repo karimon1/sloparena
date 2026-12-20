@@ -533,6 +533,7 @@ TEST(net_test_room_adds_and_clears_bots_only_when_allowed) {
         std::string err;
         ServerConfig sc = testConfig(sandbox ? 37990 : 37991);
         sc.sandbox = sandbox;
+        sc.map = "testroom";
         sc.bots = 0;
         CHECK(h.sv.start(sc, err));
         ClientSession a;
@@ -541,14 +542,30 @@ TEST(net_test_room_adds_and_clears_bots_only_when_allowed) {
         h.inputs.resize(1);
         h.pump(4.0, [&] { return a.inGame(); });
         GameWorld& w = *h.sv.world();
-        h.pump(0.3);
-        a.sendCommand(ClientCommand::AddTarget);
-        a.sendCommand(ClientCommand::AddFighter);
-        h.pump(0.5);
-        CHECK(w.playerCount() == (sandbox ? 3 : 1));
-        if (sandbox) {
-            int target = -1;
-            for (int i = 0; i < kMaxPlayers; ++i) if (w.players()[i].active && w.players()[i].fixedSpawn) target = i;
+        const int me = a.clientId();
+        auto targetId = [&] {
+            for (int i = 0; i < kMaxPlayers; ++i) if (i != me && w.players()[i].active && w.players()[i].fixedSpawn) return i;
+            return -1;
+        };
+        // Commands arrive in order, so once the fighter is there the target request has been handled too.
+        auto request = [&](const Vec3& from, int expected) {
+            w.placePlayer(me, from, 0);
+            h.pump(0.2);
+            a.sendCommand(ClientCommand::AddTarget);
+            a.sendCommand(ClientCommand::AddFighter);
+            h.pump(sandbox ? 4.0 : 0.5, [&] { return w.playerCount() >= expected; });
+            CHECK(w.playerCount() == expected);
+        };
+        if (!sandbox) {
+            request({-1200, 1, 0}, 1);
+        } else {
+            request({1450, 1, 0}, 2);  // nose against the wall: no room for a target
+            CHECK(targetId() < 0);
+            a.sendCommand(ClientCommand::ClearBots);
+            h.pump(4.0, [&] { return w.playerCount() == 1; });
+            CHECK(w.playerCount() == 1);
+            request({-1200, 1, 0}, 3);
+            int target = targetId();
             CHECK(target >= 0);
             if (target >= 0) {
                 Vec3 at = w.players()[target].pm.origin;
@@ -556,7 +573,7 @@ TEST(net_test_room_adds_and_clears_bots_only_when_allowed) {
                 CHECK(length(w.players()[target].pm.origin - at) < 2.0f);  // it stands still
             }
             a.sendCommand(ClientCommand::ClearBots);
-            h.pump(0.5);
+            h.pump(4.0, [&] { return w.playerCount() == 1; });
             CHECK(w.playerCount() == 1);
         }
         a.disconnect();
