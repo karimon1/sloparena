@@ -1,4 +1,4 @@
-// DEAD AIR - ENet helpers shared by client and server.
+// SLOPARENA - ENet helpers shared by client and server.
 #pragma once
 
 #include <cstdint>

@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - sky surfaces (skylight brushes) project the procedural sky by view direction.
+// SLOPARENA - sky surfaces (skylight brushes) project the procedural sky by view direction.
 in vec3 aPos;
 uniform mat4 uViewProj;
 out vec3 vWorld;

@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - blob shadow quads under characters and items.
+// SLOPARENA - blob shadow quads under characters and items.
 in vec3 aPos;
 in vec2 aUV;
 uniform mat4 uViewProj;

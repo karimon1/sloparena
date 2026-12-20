@@ -1,4 +1,4 @@
-// DEAD AIR - minimal self-contained test framework.
+// SLOPARENA - minimal self-contained test framework.
 #pragma once
 #include <cmath>
 #include <cstdio>

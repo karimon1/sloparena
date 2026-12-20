@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - particle shapes. uv.x carries the shape id: [0,1) soft dot, [2,3) hard pixel,
+// SLOPARENA - particle shapes. uv.x carries the shape id: [0,1) soft dot, [2,3) hard pixel,
 // [4,5) ring, [6,7] beam ribbon.
 in vec2 vUV;
 in vec4 vColor;

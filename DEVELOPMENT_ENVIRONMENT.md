@@ -39,7 +39,7 @@ No system configuration, bootloader, kernel, partition or security settings were
 * pkg-config
 * Optional: `glslangValidator`, which runs the shader validation test
 
-The dedicated server (`-DDEADAIR_BUILD_CLIENT=OFF`) needs only a compiler and CMake.
+The dedicated server (`-DSLOPARENA_BUILD_CLIENT=OFF`) needs only a compiler and CMake.
 
 ### Package commands by distribution
 
@@ -97,8 +97,8 @@ ctest --test-dir build --output-on-failure
 ### Data files
 
 Executables locate `shaders/`, `maps/`, `assets/` and `config/` in this order:
-`$DEADAIR_DATA`, the executable's directory, its parent, `../share/deadair`, and finally the
-working directory. The run scripts set `DEADAIR_DATA` to the checkout.
+`$SLOPARENA_DATA`, the executable's directory, its parent, `../share/sloparena`, and finally the
+working directory. The run scripts set `SLOPARENA_DATA` to the checkout.
 
 ### Useful developer switches
 

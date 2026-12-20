@@ -1,4 +1,4 @@
-// DEAD AIR - arena map format (.dam text files) and loader.
+// SLOPARENA - arena map format (.dam text files) and loader.
 //
 // Lines (whitespace separated, '#' comments):
 //   name "<title>"

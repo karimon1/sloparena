@@ -1,4 +1,4 @@
-// DEAD AIR - automatic navigation graph for bots.
+// SLOPARENA - automatic navigation graph for bots.
 // Nodes are sampled on walkable brush tops; edges are validated by simulating the real player
 // movement code between nodes (walk, drop, jump and jump-pad links), so bots can only plan moves
 // the physics actually allows.

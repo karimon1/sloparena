@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - procedural sky: a jaundiced gradient, smeared cloud bands and an enormous pale
+// SLOPARENA - procedural sky: a jaundiced gradient, smeared cloud bands and an enormous pale
 // disc that is probably the sun.
 #include "common/noise.glsl"
 

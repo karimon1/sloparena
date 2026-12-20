@@ -1,8 +1,8 @@
-// DEAD AIR - headless network client for automated multi-process multiplayer testing and
+// SLOPARENA - headless network client for automated multi-process multiplayer testing and
 // load testing. Connects to a server, drives a scripted input pattern, and prints what it
 // observes so independent processes can be compared.
 //
-// usage: deadair_headless --host=127.0.0.1 --port=27960 --name=BOT --seconds=6 --pattern=run|idle|circle
+// usage: sloparena_headless --host=127.0.0.1 --port=27960 --name=BOT --seconds=6 --pattern=run|idle|circle
 //        [--stop-after=3]   stop moving after N seconds (so final positions settle)
 //        [--drop-at=2]      simulate a connection loss at N seconds (tests reconnection)
 //        [--end-at=EPOCH]   finish at this absolute unix time (lets several processes report together)

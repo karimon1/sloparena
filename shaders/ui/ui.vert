@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - 2D interface batch (pixel coordinates).
+// SLOPARENA - 2D interface batch (pixel coordinates).
 in vec3 aPos;
 in vec2 aUV;
 in vec4 aColor;

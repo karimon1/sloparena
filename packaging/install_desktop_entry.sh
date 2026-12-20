@@ -3,7 +3,7 @@
 #   ~/.local/bin/sloparena
 #   ~/.local/share/applications/sloparena.desktop
 #   ~/.local/share/icons/hicolor/64x64/apps/sloparena.png
-# Remove those three files to uninstall. Settings in ~/.config/deadair are never touched.
+# Remove those three files to uninstall. Settings in ~/.config/sloparena are never touched.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="$HOME/.local/bin"
@@ -27,14 +27,14 @@ if [[ ! -x "\$GAME" ]]; then
     exit 1
 fi
 if [[ ! -t 1 ]]; then
-    LOG="\${XDG_CONFIG_HOME:-\$HOME/.config}/deadair"
+    LOG="\${XDG_CONFIG_HOME:-\$HOME/.config}/sloparena"
     mkdir -p "\$LOG"
     exec "\$GAME" "\$@" > "\$LOG/launcher.log" 2>&1
 fi
 exec "\$GAME" "\$@"
 EOF
 chmod +x "$BIN/sloparena"
-cp "$ROOT/packaging/deadair.png" "$ICONS/sloparena.png"
+cp "$ROOT/packaging/sloparena.png" "$ICONS/sloparena.png"
 sed "s|^Exec=.*|Exec=\"$BIN/sloparena\"|" "$ROOT/packaging/sloparena.desktop" > "$APPS/sloparena.desktop"
 command -v update-desktop-database >/dev/null && update-desktop-database "$APPS" || true
 echo "installed: $BIN/sloparena, $APPS/sloparena.desktop"

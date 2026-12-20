@@ -40,13 +40,13 @@ jobs:
         run: cmake --build build
 
       - name: Unit and network tests
-        run: DEADAIR_DATA="$(cygpath -w "$PWD")" ./build/deadair_tests.exe
+        run: SLOPARENA_DATA="$(cygpath -w "$PWD")" ./build/sloparena_tests.exe
 
       - name: Package
         run: |
           PKG=SLOPARENA-windows-x64
           mkdir -p "$PKG"
-          cp build/deadair.exe build/deadair_server.exe "$PKG/"
+          cp build/sloparena.exe build/sloparena_server.exe "$PKG/"
           cp -r shaders maps assets config "$PKG/"
           cp packaging/windows/README-WINDOWS.txt packaging/windows/run_server.bat "$PKG/"
           cp third_party/enet/LICENSE "$PKG/LICENSE-ENet.txt"
@@ -60,7 +60,7 @@ jobs:
       - name: Smoke-test the packaged server
         run: |
           cd SLOPARENA-windows-x64
-          ./deadair_server.exe --sv_port=27990 --sv_bots=1 > ../server.log 2>&1 &
+          ./sloparena_server.exe --sv_port=27990 --sv_bots=1 > ../server.log 2>&1 &
           sleep 8
           kill $! || true
           cat ../server.log
@@ -90,7 +90,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y cmake glslang-tools
       - name: Build (dedicated server, tools, tests)
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDEADAIR_BUILD_CLIENT=OFF
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSLOPARENA_BUILD_CLIENT=OFF
           cmake --build build -j"$(nproc)"
       - name: Test
         run: ctest --test-dir build --output-on-failure

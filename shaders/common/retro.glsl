@@ -1,4 +1,4 @@
-// DEAD AIR - late-90s rendering artifacts.
+// SLOPARENA - late-90s rendering artifacts.
 // Vertex snapping: quantize clip-space positions to a coarse virtual grid (wobbly geometry).
 vec4 snapVertex(vec4 clip, float gridRes) {
     if (gridRes <= 0.0) return clip;

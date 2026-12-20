@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - post pass 4: frame persistence. Bright parts of previous frames linger like a
+// SLOPARENA - post pass 4: frame persistence. Bright parts of previous frames linger like a
 // slow phosphor or a cheap frame-buffer effect; dark areas recover immediately.
 in vec2 vUV;
 uniform sampler2D uSrc;

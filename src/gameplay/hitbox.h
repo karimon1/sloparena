@@ -1,4 +1,4 @@
-// DEAD AIR - player hit volumes. Used by the authoritative hitscan test only; the movement hull in
+// SLOPARENA - player hit volumes. Used by the authoritative hitscan test only; the movement hull in
 // physics/pmove.h is separate. The volumes follow the visible character (assets/player_rig.h).
 #pragma once
 

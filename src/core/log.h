@@ -1,4 +1,4 @@
-// DEAD AIR - minimal leveled logger (stdout/stderr + optional file).
+// SLOPARENA - minimal leveled logger (stdout/stderr + optional file).
 #pragma once
 #include <cstdarg>
 #include <string>

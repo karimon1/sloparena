@@ -269,7 +269,7 @@ TEST(config_inline_comments_and_quotes) {
 
 TEST(config_binding_comment_char_roundtrip) {
     auto path = std::filesystem::temp_directory_path() /
-                ("deadair-bind-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".cfg");
+                ("sloparena-bind-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".cfg");
     da::Config before;
     before.set("bind_semicolon", ";");
     CHECK(before.saveFile(path.string()));

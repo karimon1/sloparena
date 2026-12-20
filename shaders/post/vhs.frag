@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - post pass 3: videotape degradation.
+// SLOPARENA - post pass 3: videotape degradation.
 //   * horizontal signal distortion: per-line jitter and a slowly rolling tracking band
 //   * chroma bleed: color information smeared horizontally (YIQ), luma kept sharper
 //   * analog noise: grain, dropouts, head-switching noise at the bottom of the frame

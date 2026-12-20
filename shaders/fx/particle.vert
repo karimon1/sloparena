@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - particle / beam billboards (expanded on the CPU).
+// SLOPARENA - particle / beam billboards (expanded on the CPU).
 in vec3 aPos;
 in vec2 aUV;
 in vec4 aColor;

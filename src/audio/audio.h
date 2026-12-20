@@ -1,4 +1,4 @@
-// DEAD AIR - OpenAL Soft audio: 3D positional sound effects, looping ambience emitters
+// SLOPARENA - OpenAL Soft audio: 3D positional sound effects, looping ambience emitters
 // (fluorescent hum at buzzing fixtures, facility drone), UI sounds and volume categories.
 // If no audio device is available the game keeps running silently.
 #pragma once

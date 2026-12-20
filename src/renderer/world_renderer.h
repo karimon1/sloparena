@@ -1,4 +1,4 @@
-// DEAD AIR - world geometry renderer.
+// SLOPARENA - world geometry renderer.
 // Brushes become subdivided polygons with baked per-vertex lighting (shadows traced through the
 // collision world). Light "styles" (flicker / buzz / pulse) are stored per vertex so fluorescent
 // fixtures can misbehave at runtime without re-baking. Geometry is grouped into spatial chunks

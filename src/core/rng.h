@@ -1,4 +1,4 @@
-// DEAD AIR - small deterministic PRNG (xorshift64*).
+// SLOPARENA - small deterministic PRNG (xorshift64*).
 #pragma once
 #include <cstdint>
 

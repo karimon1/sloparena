@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - soft-edged (but dithered, never smooth) contact shadow.
+// SLOPARENA - soft-edged (but dithered, never smooth) contact shadow.
 #include "common/noise.glsl"
 in vec2 vUV;
 uniform float uStrength;

@@ -1,4 +1,4 @@
-// DEAD AIR - CPU particle system rendered as camera-facing quads in two batches (alpha, additive).
+// SLOPARENA - CPU particle system rendered as camera-facing quads in two batches (alpha, additive).
 // Also draws bullet tracers.
 #pragma once
 

@@ -1,6 +1,6 @@
 #include <cmath>
 #include <vector>
-// DEAD AIR - asset generator. Writes the procedural prop library as OBJ files into
+// SLOPARENA - asset generator. Writes the procedural prop library as OBJ files into
 // assets/models so the runtime exercises a real mesh-loading path and artists can edit them.
 #include <cstdio>
 
@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
         }
     for (int x = 20; x < 44; ++x) put(x, 56, 40, 42, 38), put(x, 57, 40, 42, 38);  // stand
     for (int i = 0; i < 6; ++i) put(26 - i, 3 - i / 2, 200, 200, 200), put(38 + i, 3 - i / 2, 200, 200, 200);  // antennas
-    std::string iconPath = fsDataPath("packaging/deadair.png");
+    std::string iconPath = fsDataPath("packaging/sloparena.png");
     if (argc > 2) iconPath = argv[2];
     if (writePng(iconPath, N, N, 4, px.data())) printf("wrote icon %s\n", iconPath.c_str());
     return 0;

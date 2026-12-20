@@ -1,4 +1,4 @@
-// DEAD AIR - frame orchestration: world, sky, sludge, props, characters, items, projectiles,
+// SLOPARENA - frame orchestration: world, sky, sludge, props, characters, items, projectiles,
 // particles, first-person weapon and the post-processing chain.
 #pragma once
 

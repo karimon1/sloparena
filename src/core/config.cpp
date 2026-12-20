@@ -76,7 +76,7 @@ bool Config::loadFile(const std::string& path) {
 
 bool Config::saveFile(const std::string& path) const {
     std::ostringstream out;
-    out << "# DEAD AIR configuration (auto-saved)\n";
+    out << "# SLOPARENA configuration (auto-saved)\n";
     std::string curSection;
     // keys without section first
     auto writeValue = [&](const std::string& v) {

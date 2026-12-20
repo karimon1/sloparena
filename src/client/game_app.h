@@ -1,4 +1,4 @@
-// DEAD AIR - client application: SDL3 window + OpenGL 3.3 core context, main loop, menus,
+// SLOPARENA - client application: SDL3 window + OpenGL 3.3 core context, main loop, menus,
 // single player (in-process authoritative server on loopback), hosting (spawns a dedicated
 // server process), joining, server browser, settings persistence.
 #pragma once

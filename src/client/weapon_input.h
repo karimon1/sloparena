@@ -1,4 +1,4 @@
-// DEAD AIR - mouse button numbering and wheel weapon selection, kept free of SDL so it can be tested.
+// SLOPARENA - mouse button numbering and wheel weapon selection, kept free of SDL so it can be tested.
 #pragma once
 
 #include <cmath>

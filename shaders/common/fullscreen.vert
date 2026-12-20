@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - fullscreen triangle generated from gl_VertexID (no vertex buffer needed).
+// SLOPARENA - fullscreen triangle generated from gl_VertexID (no vertex buffer needed).
 // Shared by every post-processing pass that has no vertex shader of its own.
 out vec2 vUV;
 void main() {

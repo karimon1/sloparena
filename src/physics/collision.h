@@ -1,4 +1,4 @@
-// DEAD AIR - custom collision system.
+// SLOPARENA - custom collision system.
 // The world is a set of convex brushes, each described by bounding planes. Swept axis-aligned
 // boxes are traced against the brushes using plane expansion (Minkowski sum), with axial bevel
 // planes added so box/wedge brushes collide exactly. A uniform 2D grid accelerates queries.

@@ -1,4 +1,4 @@
-// DEAD AIR - OpenGL 3.3 core function loader. Function pointers are resolved at runtime through
+// SLOPARENA - OpenGL 3.3 core function loader. Function pointers are resolved at runtime through
 // SDL_GL_GetProcAddress, so no GLEW/glad dependency is required.
 #pragma once
 

@@ -1,4 +1,4 @@
-// DEAD AIR - monospaced bitmap font baked from a TTF with stb_truetype (three sizes in one atlas).
+// SLOPARENA - monospaced bitmap font baked from a TTF with stb_truetype (three sizes in one atlas).
 #pragma once
 
 #include <string>

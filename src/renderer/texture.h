@@ -1,4 +1,4 @@
-// DEAD AIR - textures: GL wrappers and the procedural texture generator.
+// SLOPARENA - textures: GL wrappers and the procedural texture generator.
 // All world materials are generated at load time into one 64x64 texture array (one layer per
 // material). Alpha encodes an emissive mask (1 = self-illuminated pixel: screens, light panels).
 #pragma once

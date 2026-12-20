@@ -1,4 +1,4 @@
-// DEAD AIR - model library: procedural character/weapon/item meshes built at startup, plus the
+// SLOPARENA - model library: procedural character/weapon/item meshes built at startup, plus the
 // prop library loaded from OBJ files in assets/models (falls back to procedural generation).
 #pragma once
 

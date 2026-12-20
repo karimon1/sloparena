@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - props, characters, items and the first-person weapon.
+// SLOPARENA - props, characters, items and the first-person weapon.
 #include "common/retro.glsl"
 
 in vec3 aPos;

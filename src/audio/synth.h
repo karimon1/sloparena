@@ -1,4 +1,4 @@
-// DEAD AIR - procedural sound synthesis. Every sound in the game is generated at startup:
+// SLOPARENA - procedural sound synthesis. Every sound in the game is generated at startup:
 // filtered noise, FM zaps, test tones and hum, at a deliberately lo-fi 22 kHz.
 #pragma once
 

@@ -1,4 +1,4 @@
-// DEAD AIR - dependency-free PNG writer (stored/uncompressed deflate). Used for screenshots and
+// SLOPARENA - dependency-free PNG writer (stored/uncompressed deflate). Used for screenshots and
 // generated assets such as the desktop icon.
 #pragma once
 

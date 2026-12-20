@@ -1,4 +1,4 @@
-// DEAD AIR - bounds-checked binary serialization (little endian).
+// SLOPARENA - bounds-checked binary serialization (little endian).
 // Readers never throw or read past the end: any malformed access sets fail() and returns zeros,
 // so decoders can validate once at the end of a message.
 #pragma once

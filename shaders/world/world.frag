@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - world surface shading. Low-res nearest textures, vertex lighting, emissive masks
+// SLOPARENA - world surface shading. Low-res nearest textures, vertex lighting, emissive masks
 // (alpha) for screens and fluorescent panels, dynamic lights and haze.
 #include "common/noise.glsl"
 #include "common/fog.glsl"

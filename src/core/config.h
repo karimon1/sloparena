@@ -1,4 +1,4 @@
-// DEAD AIR - key/value configuration ("cvars") loaded from simple INI-like files.
+// SLOPARENA - key/value configuration ("cvars") loaded from simple INI-like files.
 // Format: `key = value` lines, '#' or ';' comments, [sections] are flattened as "section.key".
 #pragma once
 #include <map>

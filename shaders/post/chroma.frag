@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - post pass 2: chromatic aberration (radial) plus a constant horizontal
+// SLOPARENA - post pass 2: chromatic aberration (radial) plus a constant horizontal
 // color-channel misregistration, like a badly aligned tube camera.
 in vec2 vUV;
 uniform sampler2D uSrc;

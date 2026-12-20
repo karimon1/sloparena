@@ -43,10 +43,10 @@ void fsInit(const char* argv0) {
     g_exeDir = exe.parent_path().string();
 
     std::vector<fs::path> candidates;
-    if (const char* env = std::getenv("DEADAIR_DATA")) candidates.emplace_back(env);
+    if (const char* env = std::getenv("SLOPARENA_DATA")) candidates.emplace_back(env);
     candidates.push_back(exe.parent_path());
     candidates.push_back(exe.parent_path().parent_path());
-    candidates.push_back(exe.parent_path() / ".." / "share" / "deadair");
+    candidates.push_back(exe.parent_path() / ".." / "share" / "sloparena");
     candidates.push_back(fs::current_path(ec));
     for (auto& c : candidates) {
         if (looksLikeRoot(c)) {
@@ -73,7 +73,7 @@ std::string fsUserDir() {
     else if (const char* h = std::getenv("HOME")) base = std::string(h) + "/.config";
     else base = ".";
 #endif
-    std::string dir = base + "/deadair";
+    std::string dir = base + "/sloparena";
     std::error_code ec;
     fs::create_directories(dir, ec);
     return dir;

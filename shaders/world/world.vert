@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - world geometry vertex shader: baked vertex light + style channels, optional
+// SLOPARENA - world geometry vertex shader: baked vertex light + style channels, optional
 // vertex snapping and affine (non perspective-correct) texture coordinates.
 #include "common/retro.glsl"
 

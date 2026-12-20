@@ -1,4 +1,4 @@
-// DEAD AIR - dedicated server executable (headless; no SDL/OpenGL dependency).
+// SLOPARENA - dedicated server executable (headless; no SDL/OpenGL dependency).
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -19,7 +19,7 @@
 #endif
 
 #include "core/config.h"
-#include "deadair/version.h"
+#include "sloparena/version.h"
 #include "core/fs.h"
 #include "core/log.h"
 #include "server/server.h"
@@ -45,8 +45,8 @@ void consoleReader() {
 
 void printHelp() {
     printf(
-        "DEAD AIR dedicated server\n"
-        "usage: deadair_server [--config=FILE] [+key value ...]\n"
+        "SLOPARENA dedicated server\n"
+        "usage: sloparena_server [--config=FILE] [+key value ...]\n"
         "  +sv_port N  +sv_name \"NAME\"  +sv_map NAME  +sv_maxplayers N  +sv_bots N\n"
         "  +sv_botskill 1-5  +sv_timelimit SEC  +sv_fraglimit N  +sv_snaprate HZ  +sv_autohop 0/1\n"
         "console commands: status, addbot [skill], removebot, kick <id>, restart, say <text>, quit\n");
@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
         }
     }
     logSetTag("SV");
-    LOGI("DEAD AIR dedicated server %s", DEADAIR_VERSION_STRING);
+    LOGI("SLOPARENA dedicated server %s", SLOPARENA_VERSION_STRING);
     fsInit(argv[0]);
     Config cfg;
     std::string cfgFile = fsDataPath("config/server.cfg");

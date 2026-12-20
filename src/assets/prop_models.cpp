@@ -1,4 +1,4 @@
-// DEAD AIR - procedural prop designs. Deliberately crude, slightly wrong proportions: office and
+// SLOPARENA - procedural prop designs. Deliberately crude, slightly wrong proportions: office and
 // broadcast furniture from a facility that never quite existed. Feet at y=0, front faces +X.
 #include <cmath>
 

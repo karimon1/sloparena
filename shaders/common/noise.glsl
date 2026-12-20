@@ -1,4 +1,4 @@
-// DEAD AIR - hash and value-noise helpers (included by other shaders).
+// SLOPARENA - hash and value-noise helpers (included by other shaders).
 float hash11(float p) {
     p = fract(p * 0.1031);
     p *= p + 33.33;

@@ -1,4 +1,4 @@
-// DEAD AIR - dynamic point lights (muzzle flashes, explosions, projectiles). Up to 8 per draw.
+// SLOPARENA - dynamic point lights (muzzle flashes, explosions, projectiles). Up to 8 per draw.
 uniform vec4 uDynPos[8];    // xyz position, w radius
 uniform vec4 uDynColor[8];  // rgb color
 uniform int uDynCount;

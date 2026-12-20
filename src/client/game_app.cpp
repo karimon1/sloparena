@@ -13,7 +13,7 @@
 #include "networking/net_common.h"
 #include "renderer/gl.h"
 #include "utilities/png_write.h"
-#include "deadair/version.h"
+#include "sloparena/version.h"
 
 namespace da {
 
@@ -259,7 +259,7 @@ void GameApp::applyAll() {
 bool GameApp::init(int argc, char** argv) {
     fsInit(argv[0]);
     logSetTag("client");
-    LOGI("SLOPARENA %s \"%s\"", DEADAIR_VERSION_STRING, DEADAIR_CODENAME);
+    LOGI("SLOPARENA %s \"%s\"", SLOPARENA_VERSION_STRING, SLOPARENA_CODENAME);
     loadConfig(argc, argv);
     if (!cfg_.getString("log").empty()) logSetFile(cfg_.getString("log"));
 #ifdef _WIN32
@@ -272,7 +272,7 @@ bool GameApp::init(int argc, char** argv) {
     autoQuitAt_ = cfg_.getFloat("quit_after", -1);
     debugMuzzleAt_ = cfg_.getFloat("debug_muzzle_at", -1);
 
-    SDL_SetAppMetadata("SLOPARENA", DEADAIR_VERSION_STRING, "sloparena");  // window class / app id
+    SDL_SetAppMetadata("SLOPARENA", SLOPARENA_VERSION_STRING, "sloparena");  // window class / app id
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
         LOGE("SDL_Init failed: %s", SDL_GetError());
         return false;
@@ -824,12 +824,12 @@ void GameApp::startSinglePlayer() {
 void GameApp::startHost() {
     endSession("");
 #ifdef _WIN32
-    std::string exe = fsExeDir() + "/deadair_server.exe";
+    std::string exe = fsExeDir() + "/sloparena_server.exe";
 #else
-    std::string exe = fsExeDir() + "/deadair_server";
+    std::string exe = fsExeDir() + "/sloparena_server";
 #endif
     if (!fsExists(exe)) {
-        endSession("CANNOT FIND deadair_server NEXT TO THE CLIENT");
+        endSession("CANNOT FIND sloparena_server NEXT TO THE CLIENT");
         return;
     }
     hostPort_ = (uint16_t)std::clamp(cfg_.getInt("host_port", 27960), 1024, 65535);
@@ -1201,7 +1201,7 @@ void GameApp::screenshot() {
     if (path.empty() || autoShotDone_) {
         char name[64];
         time_t now = std::time(nullptr);
-        std::strftime(name, sizeof(name), "deadair_%Y%m%d_%H%M%S.png", std::localtime(&now));
+        std::strftime(name, sizeof(name), "sloparena_%Y%m%d_%H%M%S.png", std::localtime(&now));
         std::string dir = fsUserDir() + "/screenshots";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
@@ -1406,7 +1406,7 @@ std::shared_ptr<MenuPage> GameApp::joinPage() {
 std::shared_ptr<MenuPage> GameApp::hostPage() {
     auto p = std::make_shared<MenuPage>();
     p->title = "TRANSMITTER";
-    p->subtitle = "STARTS deadair_server AS A SEPARATE PROCESS. OTHERS JOIN YOUR IP:PORT.";
+    p->subtitle = "STARTS sloparena_server AS A SEPARATE PROCESS. OTHERS JOIN YOUR IP:PORT.";
     p->pageNumber = "P320";
     std::vector<std::string> skills, skillVals;
     for (int i = 1; i <= 5; ++i) {

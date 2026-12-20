@@ -1,4 +1,4 @@
-// DEAD AIR - authoritative game server. Used by the dedicated server executable and, in-process,
+// SLOPARENA - authoritative game server. Used by the dedicated server executable and, in-process,
 // for single player (bound to localhost). The client never simulates authoritative state.
 #pragma once
 
@@ -21,7 +21,7 @@
 namespace da {
 
 struct ServerConfig {
-    std::string name = "DEAD AIR BROADCAST NODE";
+    std::string name = "SLOPARENA BROADCAST NODE";
     std::string bindAddress;  // empty = any
     uint16_t port = kDefaultPort;
     int maxPlayers = 8;

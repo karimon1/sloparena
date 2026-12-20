@@ -1,4 +1,4 @@
-// DEAD AIR - immediate-mode 2D batch renderer for menus and HUD (pixel coordinates, y down).
+// SLOPARENA - immediate-mode 2D batch renderer for menus and HUD (pixel coordinates, y down).
 #pragma once
 
 #include <string>

@@ -1,4 +1,4 @@
-// DEAD AIR - player skeleton: turns movement into joint transforms (no GL). The feet are driven by
+// SLOPARENA - player skeleton: turns movement into joint transforms (no GL). The feet are driven by
 // a walk cycle and the knees and elbows are solved from them, so legs bend instead of sliding.
 // Everything is a function of elapsed time, never of the frame count.
 #pragma once

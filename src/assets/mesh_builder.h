@@ -1,4 +1,4 @@
-// DEAD AIR - CPU-side mesh construction (no GL). Used by the asset generator (OBJ export) and
+// SLOPARENA - CPU-side mesh construction (no GL). Used by the asset generator (OBJ export) and
 // at runtime for procedural player/weapon/item models.
 #pragma once
 

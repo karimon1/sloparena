@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - post pass 1: color grading. Crushed blacks, sickly split-toning (cold green-blue
+// SLOPARENA - post pass 1: color grading. Crushed blacks, sickly split-toning (cold green-blue
 // shadows, jaundiced highlights), reduced saturation, blown highlights and transient flashes.
 // Also performs the upscale from the internal render resolution.
 in vec2 vUV;

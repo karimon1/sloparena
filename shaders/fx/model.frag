@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - model shading: light probe + dynamic lights, glowing parts, and animated
+// SLOPARENA - model shading: light probe + dynamic lights, glowing parts, and animated
 // television screens. Player heads show a crude face; prop screens show test patterns, static
 // or the eye.
 #include "common/noise.glsl"

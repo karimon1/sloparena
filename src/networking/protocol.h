@@ -1,4 +1,4 @@
-// DEAD AIR - network protocol: message types and their (de)serialization.
+// SLOPARENA - network protocol: message types and their (de)serialization.
 // Transport: ENet over UDP. Channel 0 = reliable ordered (control, events, scores, chat).
 // Channel 1 = unreliable sequenced (input commands upstream, snapshots downstream).
 // See NETWORKING.md for the full description.

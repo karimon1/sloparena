@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - reflective toxic sludge. Two scrolling distorted texture layers, a fresnel
+// SLOPARENA - reflective toxic sludge. Two scrolling distorted texture layers, a fresnel
 // reflection of the sky tint with fake specular streaks, and a self-illuminated glow.
 #include "common/noise.glsl"
 #include "common/fog.glsl"

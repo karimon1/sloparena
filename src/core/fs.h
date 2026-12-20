@@ -1,4 +1,4 @@
-// DEAD AIR - filesystem helpers and data-root resolution.
+// SLOPARENA - filesystem helpers and data-root resolution.
 #pragma once
 #include <cstdint>
 #include <optional>
@@ -6,11 +6,11 @@
 #include <vector>
 
 namespace da {
-// Locates the directory holding shaders/, assets/, maps/ (env DEADAIR_DATA, exe dir, cwd, ../share).
+// Locates the directory holding shaders/, assets/, maps/ (env SLOPARENA_DATA, exe dir, cwd, ../share).
 void fsInit(const char* argv0);
 const std::string& fsDataRoot();
 std::string fsDataPath(const std::string& rel);
-// Per-user writable dir (~/.config/deadair), created on demand.
+// Per-user writable dir (~/.config/sloparena), created on demand.
 std::string fsUserDir();
 std::optional<std::string> fsReadText(const std::string& path);
 std::optional<std::vector<uint8_t>> fsReadBinary(const std::string& path);

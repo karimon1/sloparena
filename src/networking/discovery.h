@@ -1,4 +1,4 @@
-// DEAD AIR - server browser backend: LAN broadcast discovery plus direct queries to
+// SLOPARENA - server browser backend: LAN broadcast discovery plus direct queries to
 // favorite / internet addresses. Servers answer on their game port (ENet intercept).
 #pragma once
 

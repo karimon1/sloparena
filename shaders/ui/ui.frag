@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - interface fragment shader. The atlas stores font coverage in the red channel and a
+// SLOPARENA - interface fragment shader. The atlas stores font coverage in the red channel and a
 // solid white block for flat rectangles. aPos.z (unused) keeps the vertex layout shared.
 in vec2 vUV;
 in vec4 vColor;

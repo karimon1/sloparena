@@ -5,7 +5,7 @@ player uses the same model: the client starts an in-process `Server` bound to `1
 connects to it like any other.
 
 ```
- client (deadair)                                    server (deadair_server / embedded)
+ client (sloparena)                                    server (sloparena_server / embedded)
  ┌──────────────────────────┐   C_Input (unreliable, 60 Hz,   ┌──────────────────────────────┐
  │ input → UserCmd (60 Hz)  │   last 4 cmds redundantly)      │ validate + queue cmds        │
  │ predict own pmove        │ ──────────────────────────────▶ │ run 1–3 queued cmds / tick   │
@@ -205,7 +205,7 @@ Lowering `sv_snaprate` reduces downstream bandwidth proportionally.
   - server shutdown detection
   - malformed-client drop
   - browser query
-* `tests/multiplayer_test.sh` runs a real `deadair_server` process plus 3 `deadair_headless`
+* `tests/multiplayer_test.sh` runs a real `sloparena_server` process plus 3 `sloparena_headless`
   processes:
   - each client moves in its own pattern
   - one client pulls its cable mid-match and must reconnect

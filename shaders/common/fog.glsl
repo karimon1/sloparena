@@ -1,4 +1,4 @@
-// DEAD AIR - exponential distance fog (thick institutional haze).
+// SLOPARENA - exponential distance fog (thick institutional haze).
 uniform vec3 uFogColor;
 uniform float uFogDensity;
 vec3 applyFog(vec3 color, float dist) {

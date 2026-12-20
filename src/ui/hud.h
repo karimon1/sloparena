@@ -1,4 +1,4 @@
-// DEAD AIR - in-game heads-up display, styled as a hostile broadcast overlay.
+// SLOPARENA - in-game heads-up display, styled as a hostile broadcast overlay.
 #pragma once
 
 #include <deque>

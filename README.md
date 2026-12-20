@@ -40,7 +40,7 @@ To install the `sloparena` command and a menu entry for your user (no root neede
 
 Download `SLOPARENA-windows-x64.zip` from the
 [latest release](https://github.com/karimon1/sloparena/releases/latest), extract it and run
-`deadair.exe`. Windows and Linux players can join each other's servers: the network protocol is
+`sloparena.exe`. Windows and Linux players can join each other's servers: the network protocol is
 identical. The Windows build is produced by GitHub Actions (MSYS2 / MinGW-w64, see
 `.github/workflows/build.yml`). Published releases can be older than this branch; check that both
 sides run the same version. Every build of `main` also has a Windows artifact under Actions.
@@ -65,7 +65,7 @@ Requirements and installation steps for other distributions are in
 | Tab | roster (scoreboard) |
 | T | chat (multiplayer) |
 | Esc | menu. Single player pauses |
-| F9 / F11 / F12 | reload shaders, fullscreen, screenshot (`~/.config/deadair/screenshots/`) |
+| F9 / F11 / F12 | reload shaders, fullscreen, screenshot (`~/.config/sloparena/screenshots/`) |
 
 **Movement.** Movement is Quake-style. You can gain speed beyond the run speed by strafe-jumping
 (turn the mouse smoothly while holding a strafe key in the air) and by bunny-hopping. Air control
@@ -117,10 +117,10 @@ same code paths as online play. Esc pauses and the pause menu can restart the ma
 - **Server browser.** Finds LAN servers by UDP broadcast and queries your favorites directly
   (internet servers), showing ping, map and player counts.
 - **Join by address.** Accepts `host`, `host:port` or `ip:port`. The default port is 27960/UDP.
-- **Host a server.** Starts `deadair_server` as a separate process with the settings you choose,
+- **Host a server.** Starts `sloparena_server` as a separate process with the settings you choose,
   then joins it. Other players connect to your IP and port. For internet play, forward the UDP
   port on your router.
-- **Dedicated server.** Run `./run_server.sh` or `deadair_server --sv_port=27960 ...`. Bots
+- **Dedicated server.** Run `./run_server.sh` or `sloparena_server --sv_port=27960 ...`. Bots
   leave one at a time as humans arrive.
 - **Connection loss.** When the link drops, the HUD shows SIGNAL LOST and the client
   reconnects automatically (up to 15 attempts). Your score is restored if you return within
@@ -129,26 +129,26 @@ same code paths as online play. Esc pauses and the pause menu can restart the ma
 ## Building manually
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release        # -DDEADAIR_BUILD_CLIENT=OFF for a server-only build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release        # -DSLOPARENA_BUILD_CLIENT=OFF for a server-only build
 cmake --build build -j$(nproc)
 ctest --test-dir build --output-on-failure            # unit, integration, shader and multi-process tests
-cmake --install build --prefix ~/.local               # optional install (bin/ incl. `sloparena`, share/deadair, .desktop, icon)
+cmake --install build --prefix ~/.local               # optional install (bin/ incl. `sloparena`, share/sloparena, .desktop, icon)
 ```
 
 Built executables:
 
 | Binary | Purpose |
 |---|---|
-| `deadair` | graphical client |
-| `deadair_server` | dedicated server (no GPU, audio or SDL needed) |
-| `deadair_headless` | scriptable bot-less network client, used by the multi-process test |
-| `deadair_assetgen` | regenerates `assets/models/*.obj` and `packaging/deadair.png` |
-| `deadair_tests` | test suite |
+| `sloparena` | graphical client |
+| `sloparena_server` | dedicated server (no GPU, audio or SDL needed) |
+| `sloparena_headless` | scriptable bot-less network client, used by the multi-process test |
+| `sloparena_assetgen` | regenerates `assets/models/*.obj` and `packaging/sloparena.png` |
+| `sloparena_tests` | test suite |
 
 ## Configuration
 
 - **Client.** Shipped defaults are in `config/client.cfg`. Your settings are saved to
-  `~/.config/deadair/client.cfg`. Any key can be overridden for a single run, e.g.
+  `~/.config/sloparena/client.cfg`. Any key can be overridden for a single run, e.g.
   `./run_game.sh --r_scale=0.75 --connect=10.0.0.5`. These overrides are not saved.
 - **Server.** Settings are in `config/server.cfg` (all keys are documented there) and accept the
   same `--key=value` / `+key value` overrides.
@@ -179,7 +179,7 @@ bandwidth, packet loss, snapshot rate and prediction error.
 | `src/audio` | procedural sound synthesis, OpenAL spatial playback and ambience |
 | `src/assets` | procedural meshes (props, characters), OBJ I/O |
 | `src/utilities` | small standalone helpers (PNG encoder) |
-| `include/deadair` | public headers (version) |
+| `include/sloparena` | public headers (version) |
 | `shaders/` | modular GLSL: `common/` includes, `world/`, `fx/`, `ui/`, `post/` |
 | `maps/` | arenas (`.dam` text format): `sublevel9`, `longwave` |
 | `assets/` | generated models and the bundled font (DejaVu Sans Mono, see its LICENSE) |

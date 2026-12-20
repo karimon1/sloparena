@@ -1,4 +1,4 @@
-// DEAD AIR - minimal child-process control (used to launch a hosted dedicated server).
+// SLOPARENA - minimal child-process control (used to launch a hosted dedicated server).
 // POSIX: posix_spawn + signals. Windows: CreateProcessW (no console window).
 #pragma once
 

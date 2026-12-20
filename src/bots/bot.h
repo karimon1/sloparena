@@ -1,4 +1,4 @@
-// DEAD AIR - bot brain. Bots run on the server and drive their player exclusively through
+// SLOPARENA - bot brain. Bots run on the server and drive their player exclusively through
 // UserCmds, using the same movement and weapon code as humans (no cheating on physics).
 #pragma once
 

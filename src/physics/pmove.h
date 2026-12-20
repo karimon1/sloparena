@@ -1,4 +1,4 @@
-// DEAD AIR - player movement physics, shared by client prediction, the server and bots.
+// SLOPARENA - player movement physics, shared by client prediction, the server and bots.
 // Fixed-timestep, deterministic for identical inputs. Quake-lineage movement: ground friction and
 // acceleration, strafe-jumping through air acceleration, CPM-style air control, auto bunny-hop,
 // step climbing, ramp sliding and jump pads.

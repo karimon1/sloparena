@@ -1,4 +1,4 @@
-// DEAD AIR - camera and view-frustum culling.
+// SLOPARENA - camera and view-frustum culling.
 #pragma once
 
 #include "core/math.h"

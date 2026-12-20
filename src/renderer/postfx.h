@@ -1,4 +1,4 @@
-// DEAD AIR - modular post-processing pipeline ("the broadcast chain").
+// SLOPARENA - modular post-processing pipeline ("the broadcast chain").
 //
 //   scene (render-scale FBO)
 //     -> grade        color grading, sickly tint, crushed blacks, overexposure, upscale

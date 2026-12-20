@@ -1,4 +1,4 @@
-// DEAD AIR - render targets for the scene and the post-processing chain.
+// SLOPARENA - render targets for the scene and the post-processing chain.
 #pragma once
 
 #include "renderer/gl.h"

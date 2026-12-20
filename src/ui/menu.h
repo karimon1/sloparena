@@ -1,4 +1,4 @@
-// DEAD AIR - menu framework: stacked pages of items bound to config values ("cvars"),
+// SLOPARENA - menu framework: stacked pages of items bound to config values ("cvars"),
 // rendered as teletext / broadcast-test-card pages. Keyboard, mouse and text entry.
 #pragma once
 

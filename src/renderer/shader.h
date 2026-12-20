@@ -1,4 +1,4 @@
-// DEAD AIR - GLSL shader management.
+// SLOPARENA - GLSL shader management.
 // Programs are named "dir/name" and built from shaders/dir/name.vert + shaders/dir/name.frag.
 // Sources may `#include "common/file.glsl"` (resolved relative to shaders/). Every file a program
 // touches is tracked; when hot reload is on, changed programs are recompiled at runtime and the

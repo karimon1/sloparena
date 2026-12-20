@@ -1,4 +1,4 @@
-// DEAD AIR - shared gameplay constants: weapons, items, materials, match rules.
+// SLOPARENA - shared gameplay constants: weapons, items, materials, match rules.
 #pragma once
 
 #include <cstdint>

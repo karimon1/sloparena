@@ -9,8 +9,8 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "" FORCE)
 endif()
 
-option(DEADAIR_BUILD_CLIENT "Build the graphical client (needs SDL3, OpenGL, OpenAL)" ON)
-option(DEADAIR_BUILD_TESTS "Build automated tests" ON)
+option(SLOPARENA_BUILD_CLIENT "Build the graphical client (needs SDL3, OpenGL, OpenAL)" ON)
+option(SLOPARENA_BUILD_TESTS "Build automated tests" ON)
 
 find_package(Threads REQUIRED)
 
@@ -39,7 +39,7 @@ endif()
 
 # ------------------------------------------------------------------ shared game logic
 # Everything the dedicated server needs: no SDL, no OpenGL, no audio.
-add_library(deadair_shared STATIC
+add_library(sloparena_shared STATIC
   src/core/log.cpp src/core/fs.cpp src/core/config.cpp
   src/physics/collision.cpp src/physics/pmove.cpp
   src/gameplay/map.cpp src/gameplay/game_world.cpp src/gameplay/hitbox.cpp
@@ -49,33 +49,33 @@ add_library(deadair_shared STATIC
   src/client/client_session.cpp
   src/assets/mesh_builder.cpp src/assets/player_rig.cpp src/assets/prop_models.cpp
   src/utilities/png_write.cpp src/utilities/process.cpp)
-target_include_directories(deadair_shared PUBLIC src include)
-target_link_libraries(deadair_shared PUBLIC enet Threads::Threads)
-target_compile_options(deadair_shared PRIVATE ${DA_WARNINGS})
+target_include_directories(sloparena_shared PUBLIC src include)
+target_link_libraries(sloparena_shared PUBLIC enet Threads::Threads)
+target_compile_options(sloparena_shared PRIVATE ${DA_WARNINGS})
 
 # ------------------------------------------------------------------ dedicated server
-add_executable(deadair_server src/server/server_main.cpp)
-target_link_libraries(deadair_server PRIVATE deadair_shared)
-target_compile_options(deadair_server PRIVATE ${DA_WARNINGS})
+add_executable(sloparena_server src/server/server_main.cpp)
+target_link_libraries(sloparena_server PRIVATE sloparena_shared)
+target_compile_options(sloparena_server PRIVATE ${DA_WARNINGS})
 
 # ------------------------------------------------------------------ headless test client
-add_executable(deadair_headless tools/headless_client.cpp)
-target_link_libraries(deadair_headless PRIVATE deadair_shared)
-target_compile_options(deadair_headless PRIVATE ${DA_WARNINGS})
+add_executable(sloparena_headless tools/headless_client.cpp)
+target_link_libraries(sloparena_headless PRIVATE sloparena_shared)
+target_compile_options(sloparena_headless PRIVATE ${DA_WARNINGS})
 
 # ------------------------------------------------------------------ asset generator
-add_executable(deadair_assetgen tools/assetgen.cpp)
-target_link_libraries(deadair_assetgen PRIVATE deadair_shared)
-target_compile_options(deadair_assetgen PRIVATE ${DA_WARNINGS})
+add_executable(sloparena_assetgen tools/assetgen.cpp)
+target_link_libraries(sloparena_assetgen PRIVATE sloparena_shared)
+target_compile_options(sloparena_assetgen PRIVATE ${DA_WARNINGS})
 
 # ------------------------------------------------------------------ graphical client
-if(DEADAIR_BUILD_CLIENT)
+if(SLOPARENA_BUILD_CLIENT)
   find_package(SDL3 REQUIRED CONFIG)
   find_package(OpenGL REQUIRED)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(OPENAL REQUIRED IMPORTED_TARGET openal)
 
-  add_executable(deadair
+  add_executable(sloparena
     src/client/main.cpp src/client/game_app.cpp src/client/game_view.cpp src/client/server_browser.cpp
     src/renderer/gl.cpp src/renderer/shader.cpp src/renderer/texture.cpp src/renderer/mesh.cpp
     src/renderer/framebuffer.cpp src/renderer/world_renderer.cpp src/renderer/postfx.cpp
@@ -83,45 +83,40 @@ if(DEADAIR_BUILD_CLIENT)
     src/ui/font.cpp src/ui/ui_draw.cpp src/ui/menu.cpp src/ui/hud.cpp
     src/audio/audio.cpp src/audio/synth.cpp
     src/assets/stb_impl.cpp)
-  target_include_directories(deadair PRIVATE src third_party/stb third_party/khronos)
-  target_link_libraries(deadair PRIVATE deadair_shared SDL3::SDL3 OpenGL::GL PkgConfig::OPENAL)
+  target_include_directories(sloparena PRIVATE src third_party/stb third_party/khronos)
+  target_link_libraries(sloparena PRIVATE sloparena_shared SDL3::SDL3 OpenGL::GL PkgConfig::OPENAL)
   if(WIN32)
-    set_target_properties(deadair PROPERTIES WIN32_EXECUTABLE ON)  # no console window
+    set_target_properties(sloparena PROPERTIES WIN32_EXECUTABLE ON)  # no console window
   endif()
-  target_compile_options(deadair PRIVATE ${DA_WARNINGS})
+  target_compile_options(sloparena PRIVATE ${DA_WARNINGS})
 endif()
 
 # ------------------------------------------------------------------ tests
-if(DEADAIR_BUILD_TESTS)
+if(SLOPARENA_BUILD_TESTS)
   enable_testing()
-  add_executable(deadair_tests tests/test_main.cpp tests/test_physics.cpp tests/test_protocol.cpp
+  add_executable(sloparena_tests tests/test_main.cpp tests/test_physics.cpp tests/test_protocol.cpp
     tests/test_gameplay.cpp tests/test_weapons.cpp tests/test_network.cpp)
-  target_link_libraries(deadair_tests PRIVATE deadair_shared)
-  target_compile_options(deadair_tests PRIVATE ${DA_WARNINGS})
-  add_test(NAME unit_and_integration COMMAND deadair_tests WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-  set_tests_properties(unit_and_integration PROPERTIES ENVIRONMENT "DEADAIR_DATA=${CMAKE_SOURCE_DIR}")
+  target_link_libraries(sloparena_tests PRIVATE sloparena_shared)
+  target_compile_options(sloparena_tests PRIVATE ${DA_WARNINGS})
+  add_test(NAME unit_and_integration COMMAND sloparena_tests WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  set_tests_properties(unit_and_integration PROPERTIES ENVIRONMENT "SLOPARENA_DATA=${CMAKE_SOURCE_DIR}")
   find_program(GLSLANG glslangValidator)
   if(GLSLANG)
     add_test(NAME shader_validation COMMAND ${CMAKE_SOURCE_DIR}/tests/validate_shaders.sh ${GLSLANG}
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
   endif()
   add_test(NAME multiprocess_multiplayer COMMAND ${CMAKE_SOURCE_DIR}/tests/multiplayer_test.sh
-           $<TARGET_FILE:deadair_server> $<TARGET_FILE:deadair_headless>
+           $<TARGET_FILE:sloparena_server> $<TARGET_FILE:sloparena_headless>
            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
   set_tests_properties(multiprocess_multiplayer PROPERTIES TIMEOUT 120)
 endif()
 
 # ------------------------------------------------------------------ install
 include(GNUInstallDirs)
-install(TARGETS deadair_server RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-if(DEADAIR_BUILD_CLIENT)
-  install(TARGETS deadair RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-  if(UNIX)
-    # the player-facing command; the binary keeps its original name
-    install(CODE "execute_process(COMMAND \"\${CMAKE_COMMAND}\" -E create_symlink deadair
-      \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/sloparena\")")
-  endif()
+install(TARGETS sloparena_server RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(SLOPARENA_BUILD_CLIENT)
+  install(TARGETS sloparena RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   install(FILES packaging/sloparena.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-  install(FILES packaging/deadair.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/64x64/apps RENAME sloparena.png OPTIONAL)
+  install(FILES packaging/sloparena.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/64x64/apps OPTIONAL)
 endif()
-install(DIRECTORY shaders maps assets config DESTINATION ${CMAKE_INSTALL_DATADIR}/deadair)
+install(DIRECTORY shaders maps assets config DESTINATION ${CMAKE_INSTALL_DATADIR}/sloparena)

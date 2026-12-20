@@ -1,4 +1,4 @@
-// DEAD AIR - in-game presentation of a ClientSession: builds the render scene, turns network
+// SLOPARENA - in-game presentation of a ClientSession: builds the render scene, turns network
 // and predicted events into particles / sounds / HUD messages, drives ambience and camera feel.
 #pragma once
 

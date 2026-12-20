@@ -1,6 +1,6 @@
-// DEAD AIR - graphical client entry point.
+// SLOPARENA - graphical client entry point.
 //
-// Usage: deadair [--key=value ...] [+key value ...]
+// Usage: sloparena [--key=value ...] [+key value ...]
 //   --autostart=sp           jump straight into single player
 //   --connect=host:port      join a server on launch
 //   --screenshot_at=SECONDS --screenshot=FILE.bmp --quit_after=SECONDS   (automation)

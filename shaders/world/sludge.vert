@@ -1,5 +1,5 @@
 #version 330 core
-// DEAD AIR - sludge surfaces: slow heaving motion on upward faces.
+// SLOPARENA - sludge surfaces: slow heaving motion on upward faces.
 in vec3 aPos;
 uniform mat4 uViewProj;
 uniform float uTime;

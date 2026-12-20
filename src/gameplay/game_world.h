@@ -1,4 +1,4 @@
-// DEAD AIR - authoritative game simulation. Runs only on the server (dedicated, or the in-process
+// SLOPARENA - authoritative game simulation. Runs only on the server (dedicated, or the in-process
 // server used for single player). Clients mirror its state through snapshots.
 #pragma once
 

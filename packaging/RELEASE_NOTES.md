@@ -9,6 +9,10 @@
 - Grenade explosions have a flash, a fireball, flying earth and fragments, dust along the ground,
   drifting smoke and a scorch mark.
 
+- The programs, the data folder and the settings folder are now all named `sloparena`. To keep your old
+  settings, copy `client.cfg` from the previous settings folder to `~/.config/sloparena`
+  (Windows: `%APPDATA%\sloparena`) before the first start.
+
 ### New in 1.3.0
 - **Not compatible with 1.2.0 or older.** The network protocol is now version 5; players and servers
   must all update.
@@ -61,7 +65,7 @@
 
 
 ### Windows
-Download `SLOPARENA-windows-x64.zip`, extract it anywhere and run `deadair.exe`. Read
+Download `SLOPARENA-windows-x64.zip`, extract it anywhere and run `sloparena.exe`. Read
 `README-WINDOWS.txt` for hosting and joining.
 
 ### Linux

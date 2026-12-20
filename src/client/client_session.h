@@ -1,4 +1,4 @@
-// DEAD AIR - client network session (no rendering/SDL dependencies, usable headless).
+// SLOPARENA - client network session (no rendering/SDL dependencies, usable headless).
 //
 //  * Client-side prediction: every 60 Hz tick the local input becomes a UserCmd that is both sent
 //    to the server and immediately simulated with the shared pmove code.

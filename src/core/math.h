@@ -1,4 +1,4 @@
-// DEAD AIR - core math library.
+// SLOPARENA - core math library.
 // Coordinate system: right-handed, +Y is up. Units are "game units" (~1 inch).
 // Matrices are column-major (OpenGL convention).
 #pragma once
