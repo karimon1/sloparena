@@ -6,6 +6,7 @@
 - Game modes: TEAM DEATHMATCH and CAPTURE THE FLAG next to deathmatch (SINGLE PLAYER, HOST, or
   `sv_mode`). Red and blue teams balance themselves, there is no friendly fire, team mates have
   glowing armbands and a marker over their heads, and the HUD shows team scores and the flags.
+  A flag only scores while your own flag is at home; the HUD says so when that blocks a capture.
 - Two new bright arenas made for teams: TWIN STUDIOS and RELAY FARM. LONGWAVE has flags too.
 - LONGWAVE is much better lit: its yard floodlights had been shining from inside their masts, and the
   switching hall under the catwalks, the lobby and the tunnels got more light.

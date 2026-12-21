@@ -112,7 +112,8 @@ marker, sound and kill-feed tag. Armor takes 35% of body damage until it runs ou
 - **TEAM DEATHMATCH**: RED against BLUE, teams balanced automatically (bots change sides when
   needed). No friendly fire. Team frags count toward the frag limit. Works on every arena.
 - **CAPTURE THE FLAG**: touch the enemy flag to take it and bring it to your own flag, which has to
-  be at home. A carrier who dies drops the flag; touching your own dropped flag sends it home, and it
+  be at home: while the enemy holds yours, nobody on your team can score (the HUD warns about this
+  standoff), so kill their carrier first. A carrier who dies drops the flag; touching your own dropped flag sends it home, and it
   goes home by itself after 30 s. Needs an arena with flag bases (LONGWAVE, TWIN STUDIOS, RELAY
   FARM); elsewhere it is played as team deathmatch.
 

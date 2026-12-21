@@ -192,11 +192,29 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
                 if (m.dist < 1400.0f) ui.text(x, y - 18 * s, m.label, 11 * s, alpha(kWhite, 0.85f), TXT_CENTER | TXT_SHADOW);
             }
         }
-        if (d.carryingFlag && d.alive) {
-            const std::string msg = "YOU HAVE THE FLAG  //  TAKE IT TO YOUR OWN FLAG";
-            const float mw = ui.textWidth(msg, 15 * s);
-            ui.rect(W / 2 - mw / 2 - 10 * s, H - 150 * s, mw + 20 * s, 24 * s, alpha(tc[1 - (d.myTeam & 1)], std::fmod(t, 0.8f) < 0.4f ? 0.7f : 0.45f));
+        // capture the flag: what has to happen next. A flag can only be brought home while the own one is there.
+        const int mine = d.myTeam & 1, theirs = 1 - mine;
+        const bool ownAway = d.flagState[mine] != (int)FlagState::Home;
+        const bool weHaveTheirs = d.flagState[theirs] == (int)FlagState::Carried;  // only our team can carry it
+        std::string msg, sub;
+        if (d.mode == GM_CTF && d.myTeam >= 0 && d.alive) {
+            if (d.carryingFlag && !ownAway) msg = "YOU HAVE THE FLAG  //  TAKE IT TO YOUR OWN FLAG";
+            else if (d.carryingFlag) {
+                msg = "YOUR OWN FLAG IS GONE  //  YOU CANNOT SCORE UNTIL IT IS BACK";
+                sub = d.flagState[mine] == (int)FlagState::Dropped ? "A TEAM MATE HAS TO TOUCH IT TO SEND IT HOME" : "YOUR TEAM HAS TO KILL THEIR FLAG CARRIER";
+            } else if (weHaveTheirs && ownAway) {
+                msg = "STANDOFF  //  YOUR TEAM HAS THEIR FLAG, THEY HAVE YOURS";
+                sub = d.flagState[mine] == (int)FlagState::Dropped ? "TOUCH YOUR DROPPED FLAG SO YOUR CARRIER CAN SCORE"
+                                                                   : "KILL THEIR CARRIER AND RETURN YOUR FLAG SO YOURS CAN SCORE";
+            }
+        }
+        if (!msg.empty()) {
+            const float mw = std::max(ui.textWidth(msg, 15 * s), ui.textWidth(sub, 12 * s));
+            const float bh = sub.empty() ? 24 * s : 40 * s;
+            const Vec4 bg = ownAway ? tc[mine] : tc[theirs];
+            ui.rect(W / 2 - mw / 2 - 10 * s, H - 150 * s, mw + 20 * s, bh, alpha(bg, std::fmod(t, 0.8f) < 0.4f ? 0.7f : 0.45f));
             ui.text(W / 2, H - 146 * s, msg, 15 * s, kWhite, TXT_CENTER | TXT_SHADOW);
+            if (!sub.empty()) ui.text(W / 2, H - 128 * s, sub, 12 * s, kWhite, TXT_CENTER | TXT_SHADOW);
         }
     } else if (d.scores && d.myId >= 0) {  // frag lead
         int mine = 0, best = -9999;

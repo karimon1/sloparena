@@ -1233,6 +1233,11 @@ void GameApp::renderGame(float t) {
     ui_.begin(renderer_.post.windowWidth(), renderer_.post.windowHeight());
     HudData h;
     view_.fillHud(h, session_, kind_ == SessionKind::SinglePlayer);
+    if (int a, b, c; std::sscanf(cfg_.getString("debug_flags").c_str(), "%d,%d,%d", &a, &b, &c) == 3) {  // dev: fake flag states
+        h.flagState[0] = a;
+        h.flagState[1] = b;
+        h.carryingFlag = c != 0;
+    }
     h.fps = fps_;
     h.frameMs = frameMs_;
     h.showScores = showScores_ || cfg_.getBool("debug_scores");  // dev: roster always up
