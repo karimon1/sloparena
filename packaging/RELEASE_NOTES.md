@@ -1,5 +1,23 @@
 **SLOPARENA**: a fast multiplayer arena shooter set inside a late-90s broadcast that went wrong.
 
+### New in 1.7.0
+- **Not compatible with 1.6.x or older.** The network protocol is now version 8; players and servers
+  must all update.
+- Game modes: TEAM DEATHMATCH and CAPTURE THE FLAG next to deathmatch (SINGLE PLAYER, HOST, or
+  `sv_mode`). Red and blue teams balance themselves, there is no friendly fire, team mates have
+  glowing armbands and a marker over their heads, and the HUD shows team scores and the flags.
+- Two new bright arenas made for teams: TWIN STUDIOS and RELAY FARM. LONGWAVE has flags too.
+- LONGWAVE is much better lit: its yard floodlights had been shining from inside their masts, and the
+  switching hall under the catwalks, the lobby and the tunnels got more light.
+- A cleaner picture: full resolution, smooth textures, no pixel dithering and no texture swimming
+  when you turn. The SIGNAL EFFECTS settings are gone; your settings are switched to the new look once.
+- Every weapon can aim down the sights with the right mouse button: iron sights on HARDLINE and
+  CROSSTALK, a new 2.5x scope on BLACKOUT.
+- HARDLINE kills with one headshot, and armor no longer protects the head.
+- A real hand throws the grenade: fingers, thumb and nails, the grenade held in the palm.
+- The menu background is black instead of a moving picture.
+- Typing or pasting (Ctrl+V) into JOIN BY ADDRESS replaces the old address.
+
 ### New in 1.6.0
 - Plays together with 1.5.x.
 - Shots no longer lag behind on a slow connection: your tracer, sparks, blood and rockets appear the

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SlopArena VERSION 1.6.0 LANGUAGES C CXX)
+project(SlopArena VERSION 1.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -68,6 +68,11 @@ add_executable(sloparena_assetgen tools/assetgen.cpp)
 target_link_libraries(sloparena_assetgen PRIVATE sloparena_shared)
 target_compile_options(sloparena_assetgen PRIVATE ${DA_WARNINGS})
 
+# ------------------------------------------------------------------ map light report
+add_executable(sloparena_maplight tools/maplight.cpp)
+target_link_libraries(sloparena_maplight PRIVATE sloparena_shared)
+target_compile_options(sloparena_maplight PRIVATE ${DA_WARNINGS})
+
 # ------------------------------------------------------------------ graphical client
 if(SLOPARENA_BUILD_CLIENT)
   find_package(SDL3 REQUIRED CONFIG)
@@ -95,7 +100,7 @@ endif()
 if(SLOPARENA_BUILD_TESTS)
   enable_testing()
   add_executable(sloparena_tests tests/test_main.cpp tests/test_physics.cpp tests/test_protocol.cpp
-    tests/test_gameplay.cpp tests/test_weapons.cpp tests/test_network.cpp)
+    tests/test_gameplay.cpp tests/test_weapons.cpp tests/test_network.cpp tests/test_modes.cpp)
   target_link_libraries(sloparena_tests PRIVATE sloparena_shared)
   target_compile_options(sloparena_tests PRIVATE ${DA_WARNINGS})
   add_test(NAME unit_and_integration COMMAND sloparena_tests WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})

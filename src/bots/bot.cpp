@@ -113,6 +113,7 @@ void Bot::updateTarget(const GameWorld& world, const Player& self) {
     for (int j = 0; j < kMaxPlayers; ++j) {
         const Player& o = world.players()[j];
         if (j == id_ || !o.active || !o.alive) continue;
+        if (world.teamMode() && o.team == self.team) continue;
         Vec3 c = o.pm.origin + Vec3{0, 40, 0};
         Vec3 d = c - eye;
         float dist = length(d);
@@ -179,13 +180,40 @@ void Bot::chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& 
         int n = nav.nearestNode(target_.lastSeenPos, 160.0f);
         if (n >= 0 && bestScore < 60) bestNode = n;
     }
+    // capture the flag: carry it home, return or chase our own, go for theirs, or guard the base
+    Vec3 objective;
+    bool useObjective = false;
+    if (world.mode() == GM_CTF && !fleeing_) {
+        const int mine = self.team, theirs = 1 - self.team;
+        const FlagInfo &own = world.flag(mine), &enemy = world.flag(theirs);
+        int rank = 0;  // among the teammates: every other one attacks, starting with the first
+        for (int j = 0; j < id_; ++j) rank += world.players()[j].active && world.players()[j].team == mine;
+        const bool attacker = rank % 2 == 0;
+        float want = -1;
+        bool moving = false;
+        if (enemy.carrier == id_) { objective = world.map().flagBase[mine]; want = 1000; }
+        else if (own.state == FlagState::Dropped) { objective = own.pos; want = 300 - length(own.pos - pos) * 0.05f; }
+        else if (own.state == FlagState::Carried && (!attacker || enemy.state != FlagState::Home)) { objective = own.pos; want = 240; moving = true; }
+        else if (enemy.state != FlagState::Carried && attacker) { objective = enemy.pos; want = 230; }
+        else if (enemy.state == FlagState::Carried && attacker) { objective = enemy.pos; want = 120; moving = true; }  // escort
+        else if (length(world.map().flagBase[mine] - pos) > 450.0f) { objective = world.map().flagBase[mine]; want = 95; }
+        movingGoal_ = moving;
+        if (want > bestScore) {
+            int n = nav.nearestNode(objective, 220.0f);
+            if (n >= 0) { bestNode = n; useObjective = true; }
+        }
+    }
     if (bestNode < 0) bestNode = nav.randomNode(rng_.nextU32());
     setPath(world, nav, self, bestNode);
+    hasFinal_ = useObjective && goalNode_ >= 0;
+    if (!hasFinal_) movingGoal_ = false;
+    final_ = objective;
 }
 
 void Bot::setPath(const GameWorld& world, const NavGraph& nav, const Player& self, int node) {
     int start = nav.nearestNode(self.pm.origin, 200.0f);
     goalNode_ = node;
+    hasFinal_ = false;
     goalSetMs_ = world.timeMs();
     lastProgressMs_ = world.timeMs();
     bestGoalDist_ = 1e9f;
@@ -196,19 +224,41 @@ void Bot::setPath(const GameWorld& world, const NavGraph& nav, const Player& sel
 
 Vec3 Bot::followPath(const GameWorld& world, const NavGraph& nav, const Player& self, bool& wantJump) {
     uint32_t now = world.timeMs();
-    if (goalNode_ < 0 || pathIdx_ >= path_.size() || now - goalSetMs_ > 15000) chooseGoal(world, nav, self);
+    if (world.mode() == GM_CTF) {  // a flag was taken, dropped, returned or captured: think again now
+        uint32_t sig = 0;
+        for (int t = 0; t < 2; ++t) sig = sig * 1024u + (uint32_t)world.flag(t).state * 256u + (uint32_t)(world.flag(t).carrier + 1);
+        if (sig != flagSig_) {
+            flagSig_ = sig;
+            goalNode_ = -1;
+            hasFinal_ = false;
+        }
+    }
+    // flags move: a bot going for one looks again every few seconds
+    const bool rethink = world.mode() == GM_CTF && now - goalSetMs_ > (movingGoal_ ? 2500u : 8000u) && !(hasFinal_ && pathIdx_ >= path_.size());
+    if (goalNode_ < 0 || (pathIdx_ >= path_.size() && !hasFinal_) || now - goalSetMs_ > 15000 || rethink) chooseGoal(world, nav, self);
     if (path_.empty()) return {};
     const auto& nodes = nav.nodes();
     Vec3 pos = self.pm.origin;
     // advance along the path
     while (pathIdx_ < path_.size()) {
-        Vec3 d = nodes[path_[pathIdx_]].pos - pos;
+        const Vec3 a = nodes[path_[pathIdx_]].pos;
+        Vec3 d = a - pos;
         float h = std::sqrt(d.x * d.x + d.z * d.z);
-        if (h < 28.0f && std::fabs(d.y) < 50.0f) ++pathIdx_;
+        bool reached = h < 28.0f && std::fabs(d.y) < 50.0f;
+        // ran past it on a flat stretch (a hop carries a bot further than it can turn): no turning back
+        if (!reached && pathIdx_ + 1 < path_.size() && h < 96.0f && std::fabs(d.y) < 30.0f) {
+            const Vec3 b = nodes[path_[pathIdx_ + 1]].pos;
+            reached = std::fabs(b.y - a.y) < 24.0f && (b.x - a.x) * (pos.x - a.x) + (b.z - a.z) * (pos.z - a.z) > 0.0f;
+        }
+        if (reached) ++pathIdx_;
         else break;
     }
     if (pathIdx_ >= path_.size()) {
+        Vec3 d = final_ - pos;
+        d.y = 0;
+        if (hasFinal_ && length(d) > 8.0f && now - goalSetMs_ < 15000) return normalize(d);  // the last steps onto the flag
         goalNode_ = -1;
+        hasFinal_ = false;
         return {};
     }
     // stuck detection
@@ -268,7 +318,7 @@ UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
     if (skill_ >= 2 && self.health < 35 && !fleeing_) {
         fleeing_ = true;
         goalNode_ = -1;
-    } else if (sawTarget_ && !visible && target_.id >= 0 && skill_ >= 2 && self.health > 50) {
+    } else if (sawTarget_ && !visible && target_.id >= 0 && skill_ >= 2 && self.health > 50 && !hasFinal_) {  // not off a flag run
         int n = nav.nearestNode(target_.lastSeenPos, 160.0f);
         if (n >= 0) setPath(world, nav, self, n);
     }
@@ -317,6 +367,7 @@ UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
         Vec3 combat = across * (float)strafeDir_ + toT * radial;
         // blend with path direction so bots still collect items mid-fight, and run when wounded
         float follow = fleeing_ ? 0.85f : (lengthSq(combat) > 0 ? 0.3f : (skill_ >= 2 ? 0.4f : 0.0f));
+        if (hasFinal_) follow = std::max(follow, world.flag(1 - self.team).carrier == id_ ? 0.9f : 0.7f);  // flags first
         if (lengthSq(combat) > 0) combat = normalize(combat);
         moveDir = combat * (1.0f - follow) + moveDir * follow;
         if (lengthSq(moveDir) > 0.01f) moveDir = normalize(moveDir);

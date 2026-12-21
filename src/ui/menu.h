@@ -70,6 +70,7 @@ public:
     void keyBack();
     void keyBackspace();
     void textInput(const std::string& utf8);
+    void paste(const std::string& text);  // clipboard into the field being edited
     void mouseMove(float x, float y);
     void mouseClick(float x, float y, bool right);
     void wheel(int dy);
@@ -91,6 +92,7 @@ private:
     Config& cfg_;
     std::vector<std::shared_ptr<MenuPage>> stack_;
     bool editing_ = false;
+    bool editFresh_ = false;  // the old value is still "selected": typing or pasting replaces it
     bool waitingBind_ = false;
     std::string editBuf_;
     // layout cache for mouse hit tests

@@ -38,11 +38,11 @@ Every packet starts with a `MsgType` byte. All fields are little-endian and writ
 | `C_Input` (2) | C→S | unreliable | 1–8 `UserCmd`s (seq, yaw, pitch, move, buttons incl. `BTN_AIM` and `BTN_RELOAD`, weapon, view time) |
 | `C_Chat` (3) | C→S | reliable | text (sanitized to printable ASCII, max 120) |
 | `C_Command` (4) | C→S | reliable | restart / suicide / pause / unpause (permission-checked) |
-| `S_Welcome` (64) | S→C | reliable | client id, reconnect token, server name, map, limits, rules, server time |
+| `S_Welcome` (64) | S→C | reliable | client id, reconnect token, server name, map, limits, game mode, capture limit, rules, server time |
 | `S_Reject` (65) | S→C | reliable | reason (full, version mismatch, ...) |
-| `S_Snapshot` (66) | S→C | unreliable | tick, server time, ack seq, match state, full own state, all players (quantized), projectiles, item mask |
+| `S_Snapshot` (66) | S→C | unreliable | tick, server time, ack seq, match state, full own state, all players (quantized, with team and flag-carrier bits), projectiles, item mask, team scores, both flags (state, carrier, position) |
 | `S_Events` (67) | S→C | reliable | shots, explosions, kills, pickups, hits, respawns, pads, countdown... (see "Events") |
-| `S_Scores` (68) | S→C | reliable | roster (frags, deaths, ping, bot flag) |
+| `S_Scores` (68) | S→C | reliable | roster (frags, deaths, ping, bot flag, team, captures) |
 | `S_Chat` (69) | S→C | reliable | sender id + text |
 
 Positions are sent as full 32-bit floats, so remote and predicted positions match the server
@@ -142,6 +142,10 @@ Each event is `type, a, b, c, flags, p0`, and `Shot` and `Pain` also carry `p1`.
 | `GrenadeThrow` | thrower | - | - | - |
 | `GrenadeBounce` | owner | - | impact speed | - |
 | `Explosion` | owner | 0 mortar, 1 grenade | - | - |
+| `MatchEnd` | best player | 0 free for all, 1 red won, 2 blue won, 3 draw | - | - |
+| `FlagTaken` / `FlagDropped` | player | flag team | - | - |
+| `FlagReturned` | player (255 = by itself) | flag team | - | - |
+| `FlagCaptured` | player | team of the flag brought home | - | - |
 
 `Pain.p1` is a point toward the source of the damage; the client reddens that edge of the screen.
 
@@ -151,6 +155,7 @@ Events are broadcast reliably, so every client gets the same zone, damage and ki
 
 | Version | Game | Change |
 |---|---|---|
+| 8 | 1.7.0 | game modes: mode and capture limit in `S_Welcome`, team and flag-carrier player bits, team scores and flags in snapshots, team and captures in the roster, four flag events |
 | 7 | 1.5.0 | magazines and reload progress, `BTN_RELOAD` in place of `BTN_GRENADE`, grenade is weapon slot 5, `Pain` carries attacker, damage and direction, test room commands |
 | 6 | 1.4.0 | grenades: `BTN_GRENADE`, grenade count, `throwMs` per player, projectile kind, two new events |
 | 5 | 1.3.0 | event `flags` byte (headshots), one `Shot` event for all hitscan weapons, `BTN_AIM`, weapon slot 2 is now a sniper rifle |
@@ -170,7 +175,7 @@ Events are broadcast reliably, so every client gets the same zone, damage and ki
   the weapon must be owned, and the refire timer is server-side.
 * **Hello rules.** Messages before `C_Hello`, or a duplicate hello, are strikes. A protocol
   version mismatch is rejected with a reason.
-  The current version is **7** (game 1.5.0). It is incompatible with version 6 (1.4.0) and older in
+  The current version is **8** (game 1.7.0). It is incompatible with version 7 (1.5.x, 1.6.x) and older in
   both directions; see "Protocol history".
 * **Text sanitizing.** Names and chat are stripped to printable ASCII and length-limited.
   Duplicate names get a suffix.

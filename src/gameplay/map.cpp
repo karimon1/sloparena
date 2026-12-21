@@ -44,6 +44,47 @@ bool parseMaterials(const std::string& spec, MapBrushDef& b) {
 }
 }  // namespace
 
+constexpr float kLightScale = 1.6f;
+
+void computeMapLight(const MapData& map, const Vec3& p, const Vec3& n, Vec3& steady, Vec3& styled, Vec3& styleColor) {
+    steady = map.ambient;
+    styled = Vec3{};
+    styleColor = Vec3{};
+    float styledLum = 0;
+    bool probe = lengthSq(n) < 0.5f;  // probes have no normal: omnidirectional
+    for (const MapLight& l : map.lights) {
+        Vec3 d = l.pos - p;
+        float dist = length(d);
+        if (dist >= l.radius || dist < 1e-3f) continue;
+        float ndl = probe ? 0.75f : (dot(n, d / dist) + 0.1f) / 1.1f;
+        if (ndl <= 0) continue;
+        // smooth window falloff: bright pools under fixtures, hard dark edges between them
+        float x = dist / l.radius;
+        float att = 1.0f - x * x;
+        att = att * att;
+        Vec3 start = probe ? p : p + n * 1.5f;
+        if (map.collision.traceRay(start, l.pos, MASK_SHOT).fraction < 0.97f) continue;  // shadowed
+        Vec3 c = l.color * (ndl * att * kLightScale);
+        if (l.style == LightStyle::Steady) {
+            steady += c;
+        } else {
+            float lum = c.x * 0.3f + c.y * 0.59f + c.z * 0.11f;
+            int ch = (int)l.style - 1;
+            styled[ch] += lum;
+            styleColor += c;
+            styledLum += lum;
+        }
+    }
+    if (styledLum > 0) styleColor = styleColor / styledLum;
+}
+
+float mapBrightness(const MapData& map, const Vec3& p) {
+    Vec3 steady, styled, color;
+    computeMapLight(map, p, Vec3{}, steady, styled, color);
+    const Vec3 c = steady + color * (styled.x + styled.y + styled.z);
+    return c.x * 0.3f + c.y * 0.59f + c.z * 0.11f;
+}
+
 std::shared_ptr<MapData> parseMap(const std::string& text, std::string& error) {
     auto map = std::make_shared<MapData>();
     std::istringstream in(text);
@@ -124,7 +165,18 @@ std::shared_ptr<MapData> parseMap(const std::string& text, std::string& error) {
             map->lights.push_back(l);
         } else if (cmd == "spawn") {
             if (!nums(1, 4, v)) return fail("expected x y z yaw");
-            map->spawns.push_back({{v[0], v[1], v[2]}, v[3]});
+            int team = -1;
+            if (tok.size() > 5) {
+                if (tok[5] == "red") team = 0;
+                else if (tok[5] == "blue") team = 1;
+                else return fail("spawn team must be red or blue");
+            }
+            map->spawns.push_back({{v[0], v[1], v[2]}, v[3], team});
+        } else if (cmd == "flag") {
+            if (tok.size() < 5 || (tok[1] != "red" && tok[1] != "blue") || !nums(2, 3, v)) return fail("expected flag red|blue x y z");
+            int t = tok[1] == "blue" ? 1 : 0;
+            map->flagBase[t] = {v[0], v[1], v[2]};
+            map->hasFlag[t] = true;
         } else if (cmd == "item") {
             if (tok.size() < 5 || !nums(2, 3, v)) return fail("expected item type x y z");
             int type = -1;

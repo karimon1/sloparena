@@ -117,7 +117,7 @@ emit("#  LOBBY -> ARCHIVE STACKS (zigzag) -> ANTENNA YARD (open sky) -> SWITCHIN
 emit("#  SERVICE TUNNEL along the north side loops back to the lobby. ~5000 x 2400 units.")
 emit()
 emit('name "LONGWAVE // TRANSMISSION LINE"')
-emit("ambient 0.07 0.08 0.07")
+emit("ambient 0.17 0.18 0.16")
 emit("fog 0.04 0.05 0.045 0.00055")
 emit("sky 0.6 0.7 0.35")
 
@@ -142,6 +142,10 @@ box(-1888, 0, 288, -1840, 48, 352, "woodpanel/hazard")
 for (x, z, s) in ((-2200, -360, "flicker"), (-2200, 360, "steady"), (-1900, 0, "buzz"), (-2480, 0, "steady")):
     light(x, 470, z, 0.85, 0.95, 0.6, 720, s, ceil=512)
 light(-2480, 150, 0, 1.0, 0.8, 0.45, 300, "pulse", panel=False)        # warm lamp under the balcony
+for z in (-300, 300):                                                    # and steady ones for the red base
+    light(-2470, 168, z, 1.0, 0.85, 0.6, 420, "steady", ceil=176)
+for (x, z) in ((-1840, 380), (-1840, -380)):                             # lobby east corners
+    light(x, 300, z, 0.85, 0.95, 0.6, 520, "steady", panel=False)
 
 # =============================================================================== 2. ARCHIVE STACKS
 # interior x[-1760,-800] z[-448,448]; west wall = lobby east wall, east wall = yard west wall
@@ -158,6 +162,8 @@ for (x0, x1) in ((-1600, -1552), (-1520, -1472), (-1360, -1312), (-1280, -1232),
 for (x, z, s) in ((-1650, -200, "flicker"), (-1650, 300, "steady"), (-1420, 0, "buzz"), (-1420, -360, "steady"),
                   (-1170, 100, "flicker"), (-1170, 380, "steady"), (-920, -250, "steady"), (-920, 250, "buzz")):
     light(x, 210, z, 0.95, 1.0, 0.65, 380, s, ceil=224)
+for (x, z) in ((-1400, 380), (-1180, -200), (-1650, 0), (-1640, -400), (-880, -420), (-880, 420)):  # fill between the stacks
+    light(x, 210, z, 0.95, 1.0, 0.7, 360, "steady", ceil=224)
 
 # =============================================================================== 3. ANTENNA YARD
 # interior x[-768,1152] z[-1024,1024], open sky at 832, walls turn to sky above 448
@@ -201,10 +207,13 @@ pad_to(448, 544, 448, 160, 880)
 # floodlights on masts + sun-ish fill
 for (x, z) in ((-560, -880), (-560, 880), (960, -880), (960, 880)):
     box(x - 8, 0, z - 8, x + 8, 384, z + 8, "rust")
-    light(x, 380, z, 1.0, 0.95, 0.7, 900, "steady", panel=False)
+    box(x - 24, 384, z - 24, x + 24, 392, z + 24, "lightpanel")
+    light(x, 410, z, 1.0, 0.95, 0.7, 900, "steady", panel=False)       # above the lamp head, not inside the mast
 light(200, 760, 0, 0.55, 0.65, 0.35, 1500, "steady", panel=False)
 for (x, z) in ((-400, -300), (-400, 400), (700, -400), (700, 350), (200, 900), (200, -900)):  # yard fill
     light(x, 320, z, 0.85, 0.9, 0.6, 850, "steady", panel=False)
+for (x, z) in ((-600, -900), (-600, 950), (1050, -900), (1050, 900), (1050, -300), (1050, 300)):  # corners and the east door
+    light(x, 260, z, 0.9, 0.9, 0.7, 600, "steady", panel=False)
 light(224, -8, -400, 0.35, 1.0, 0.2, 380, "pulse", panel=False)             # canal glow
 light(224, -8, 400, 0.35, 1.0, 0.2, 380, "pulse", panel=False)
 
@@ -237,12 +246,22 @@ for (x, z, s) in ((1400, -500, "steady"), (1400, 500, "flicker"), (1900, -500, "
                   (2250, 0, "steady"), (1650, 0, "pulse")):
     light(x, 600, z, 0.6, 0.75, 1.0, 900, s, ceil=640)
 light(1760, 140, 0, 1.0, 0.35, 0.7, 360, "pulse", panel=False)             # dais beacon
+# under the catwalks, and the floor between the pillars
+for x in (1280, 1600, 1920):
+    for z in (-704, 704):
+        light(x, 196, z, 0.75, 0.85, 1.0, 480, "steady", ceil=208)
+for z in (-450, 0, 450):
+    light(2272, 196, z, 0.75, 0.85, 1.0, 480, "steady", ceil=208)
+for (x, z) in ((1320, -250), (1320, 250), (2120, -330), (2120, 330)):
+    light(x, 420, z, 0.7, 0.8, 1.0, 700, "steady", panel=False)
 
 # =============================================================================== 5. SERVICE TUNNEL + connectors
 # connector lobby -> tunnel (x[-1952,-1824], z[480,1056])
 room("CONNECTOR WEST", -1952, -1824, 480, 1056, 160, "concrete/grate", "tile_green", "ceiling",
      {"west": [], "east": [], "south": None, "north": None})
 light(-1888, 150, 768, 0.8, 1.0, 0.6, 320, "flicker", ceil=160)
+for z in (560, 980):
+    light(-1888, 150, z, 0.8, 1.0, 0.6, 300, "steady", ceil=160)
 # connector hall -> tunnel (x[1600,1728], z[800,1056])
 room("CONNECTOR EAST", 1600, 1728, 800, 1056, 160, "concrete/grate", "tile_green", "ceiling",
      {"west": [], "east": [], "south": None, "north": None})
@@ -260,16 +279,23 @@ for i, x in enumerate(range(-1600, 1600, 400)):
         box(x, 0, 1184, x + 32, 192, 1280, "hazard/tile_green")
 for i, x in enumerate(range(-1800, 1760, 360)):
     style = ("steady", "flicker", "buzz")[i % 3]
-    light(x, 180, 1184, 0.75, 1.0, 0.55, 340, style, ceil=192)
+    light(x, 180, 1184, 0.75, 1.0, 0.55, 420, style, ceil=192)
+for x in (-1900, -1400, -1000, -600, -150, 500, 950, 1450, 1700):         # between the bulkheads
+    light(x, 180, 1184, 0.8, 1.0, 0.6, 330, "steady", ceil=192)
 
 # =============================================================================== spawns
 emit()
-emit("# ------------------------------------------------ spawns (x y z yaw)")
-for s in ((-2300, 1, -300, 0), (-2300, 1, 300, 0), (-2480, 193, 0, 0), (-1660, 1, -300, 90), (-1180, 1, 380, 270),
-          (-900, 1, -380, 90), (-600, 1, 0, 0), (700, 1, -700, 90), (600, 161, 900, 180), (-400, 161, -900, 0),
-          (850, 1, 500, 180), (1350, 1, -300, 0), (2280, 225, 0, 180), (1450, 225, 700, 0), (-1000, 1, 1184, 0),
-          (1000, 1, 1184, 180)):
-    emit("spawn %g %g %g %g" % s)
+emit("# ------------------------------------------------ spawns (x y z yaw [team]); team modes: red lobby, blue hall")
+for s in ((-2300, 1, -300, 0, "red"), (-2300, 1, 300, 0, "red"), (-2480, 193, 0, 0, "red"), (-1660, 1, -300, 90, "red"),
+          (-1180, 1, 380, 270, "red"), (-1000, 1, 1184, 0, "red"), (-1950, 1, -150, 0, "red"), (-1650, 1, 100, 0, "red"),
+          (-900, 1, -380, 90, ""), (-600, 1, 0, 0, ""), (600, 161, 900, 180, ""), (-400, 161, -900, 0, ""),
+          (700, 1, -700, 90, "blue"), (850, 1, 500, 180, "blue"), (1350, 1, -300, 0, "blue"), (2280, 225, 0, 180, "blue"),
+          (1450, 225, 700, 0, "blue"), (1000, 1, 1184, 180, "blue"), (2150, 1, -440, 180, "blue"), (2150, 1, 440, 180, "blue")):
+    emit(("spawn %g %g %g %g %s" % s).rstrip())
+emit()
+emit("# ------------------------------------------------ capture the flag bases")
+emit("flag red -1900 0 0")
+emit("flag blue 1400 0 0")
 
 # =============================================================================== items
 emit()

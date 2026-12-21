@@ -28,6 +28,16 @@ struct RenderPlayer {
     float deadTime = 0;   // seconds since death
     RigAnim anim;
     bool protectedFlicker = false;
+    bool team = false;    // team mode: color also on armbands
+};
+
+struct RenderFlag {
+    Vec3 pos;             // on the ground, or the carrier's origin
+    Vec3 base;            // home pad
+    Vec3 color;
+    bool carried = false;
+    bool show = true;     // false: only the pad (the flag is on the own back)
+    float carrierYaw = 0;
 };
 
 struct RenderItem {
@@ -70,6 +80,7 @@ struct SceneView {
     std::vector<RenderItem> items;
     std::vector<RenderProjectile> rockets;
     std::vector<RenderScorch> scorches;
+    std::vector<RenderFlag> flags;
     std::vector<DynamicLight> dyn;
     ViewModelState vm;
     bool drawProps = true;
@@ -126,5 +137,6 @@ private:
 };
 
 Vec3 playerColor(int id);
+Vec3 teamColor(int team);
 
 }  // namespace da

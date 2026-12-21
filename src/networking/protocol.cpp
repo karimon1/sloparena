@@ -62,6 +62,8 @@ void writeWelcome(ByteWriter& w, const WelcomeMsg& m) {
     w.str(m.mapFile, 64);
     w.u16(m.timeLimitSec);
     w.u16(m.fragLimit);
+    w.u8(m.mode);
+    w.u16(m.captureLimit);
     w.u8((m.autoHop ? 1 : 0) | (m.allowRestart ? 2 : 0) | (m.restored ? 4 : 0));
     w.u32(m.serverTimeMs);
 }
@@ -74,12 +76,14 @@ std::optional<WelcomeMsg> readWelcome(ByteReader& r) {
     m.mapFile = r.str(64);
     m.timeLimitSec = r.u16();
     m.fragLimit = r.u16();
+    m.mode = r.u8();
+    m.captureLimit = r.u16();
     uint8_t f = r.u8();
     m.autoHop = f & 1;
     m.allowRestart = f & 2;
     m.restored = f & 4;
     m.serverTimeMs = r.u32();
-    if (r.fail() || !r.atEnd() || m.clientId >= kMaxPlayers) return std::nullopt;
+    if (r.fail() || !r.atEnd() || m.clientId >= kMaxPlayers || m.mode >= GM_COUNT) return std::nullopt;
     return m;
 }
 
@@ -186,6 +190,13 @@ void writeSnapshot(ByteWriter& w, const SnapshotMsg& m) {
         w.u8(p.grenade ? 1 : 0);
     }
     w.u64(m.itemMask);
+    w.i16(m.teamScore[0]);
+    w.i16(m.teamScore[1]);
+    for (const NetFlag& f : m.flags) {
+        w.u8((uint8_t)f.state);
+        w.u8(f.carrier);
+        w.vec3(f.pos);
+    }
 }
 
 std::optional<SnapshotMsg> readSnapshot(ByteReader& r) {
@@ -243,6 +254,16 @@ std::optional<SnapshotMsg> readSnapshot(ByteReader& r) {
         p.grenade = kind == 1;
     }
     m.itemMask = r.u64();
+    m.teamScore[0] = r.i16();
+    m.teamScore[1] = r.i16();
+    for (NetFlag& f : m.flags) {
+        uint8_t s = r.u8();
+        if (s > (uint8_t)FlagState::Dropped) return std::nullopt;
+        f.state = (FlagState)s;
+        f.carrier = r.u8();
+        f.pos = r.vec3();
+        if (f.state == FlagState::Carried && f.carrier >= kMaxPlayers) return std::nullopt;
+    }
     if (r.fail() || !r.atEnd()) return std::nullopt;
     return m;
 }
@@ -270,7 +291,7 @@ std::optional<std::vector<GameEvent>> readEvents(ByteReader& r) {
     std::vector<GameEvent> ev((size_t)n);
     for (GameEvent& e : ev) {
         uint8_t t = r.u8();
-        if (t > (uint8_t)EventType::GrenadeBounce) return std::nullopt;
+        if (t > (uint8_t)EventType::FlagCaptured) return std::nullopt;
         e.type = (EventType)t;
         e.a = r.u8();
         e.b = r.u8();
@@ -295,7 +316,8 @@ void writeScores(ByteWriter& w, const ScoresMsg& m) {
         w.i16(e.frags);
         w.i16(e.deaths);
         w.u16(e.ping);
-        w.u8(e.bot ? 1 : 0);
+        w.u8((e.bot ? 1 : 0) | (e.team ? 2 : 0));
+        w.i16(e.captures);
     }
 }
 
@@ -310,7 +332,10 @@ std::optional<ScoresMsg> readScores(ByteReader& r) {
         e.frags = r.i16();
         e.deaths = r.i16();
         e.ping = r.u16();
-        e.bot = r.u8() != 0;
+        uint8_t f = r.u8();
+        e.bot = f & 1;
+        e.team = (f >> 1) & 1;
+        e.captures = r.i16();
         if (e.id >= kMaxPlayers) return std::nullopt;
     }
     if (r.fail() || !r.atEnd()) return std::nullopt;

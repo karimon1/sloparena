@@ -13,6 +13,8 @@ Vec3 playerColor(int id) {
     return palette[(unsigned)id % 8];
 }
 
+Vec3 teamColor(int team) { return team == 1 ? Vec3{0.25f, 0.55f, 1.0f} : Vec3{1.0f, 0.22f, 0.15f}; }
+
 bool Renderer::init(int w, int h) {
     glRenderer = (const char*)glGetString(GL_RENDERER);
     glVersion = (const char*)glGetString(GL_VERSION);
@@ -145,7 +147,8 @@ void Renderer::drawPlayer(Shader& s, const RenderPlayer& p, float time) {
         part(MDL_THIGH, pose.thigh[i], white);
         part(MDL_SHIN, pose.shin[i], white);
         part(MDL_UPPER_ARM, pose.upperArm[i], white);
-        part(MDL_FOREARM, pose.foreArm[i], white);
+        if (p.team) part(MDL_ARMBAND, pose.upperArm[i], p.color);
+        part(MDL_FOREARM_LOW, pose.foreArm[i], white);
     }
     if (p.alive && p.weapon != WP_GRENADE) {
         drawModel(s, models.get(ModelLibrary::weaponModel(p.weapon)), base * pose.weapon, light, white, 0, 0, seed);
@@ -370,6 +373,17 @@ void Renderer::renderScene(const SceneView& v) {
                       tint, 0, 0, it.phase);
             int w = it.type == IT_LAUNCHER ? WP_LAUNCHER : (it.type == IT_SNIPER ? WP_SNIPER : (it.type == IT_STATIC_RIFLE ? WP_STATIC_RIFLE : (it.type == IT_SHORTWAVE_CARBINE ? WP_CUTTER : -1)));
             if (w >= 0) drawModel(*ms, models.get(ModelLibrary::magModel(w)), m, world.lightAt(it.pos + Vec3{0, 16, 0}, styles_) + Vec3{0.2f, 0.2f, 0.2f}, tint, 0, 0, it.phase);
+        }
+        for (const RenderFlag& f : v.flags) {
+            const Vec3 lit = world.lightAt(f.base + Vec3{0, 30, 0}, styles_) + Vec3{0.15f, 0.15f, 0.15f};
+            if (fr.sphereVisible(f.base, 24.0f)) drawModel(*ms, models.get(MDL_FLAG_BASE), Mat4::translate(f.base), lit, f.color, 0, 0, 0);
+            if (!f.show || !fr.sphereVisible(f.pos + Vec3{0, 40, 0}, 60.0f)) continue;
+            // carried: on the back, leaning; else upright and turning slowly in the draft
+            Mat4 m = f.carried ? Mat4::translate(f.pos) * Mat4::rotateY(f.carrierYaw) * Mat4::translate({-7, 8, 3}) * Mat4::rotateZ(14) * Mat4::rotateY(180)
+                               : Mat4::translate(f.pos) * Mat4::rotateY(std::sin(v.time * 0.7f) * 25.0f + 90.0f);
+            const Vec3 l = world.lightAt(f.pos + Vec3{0, 40, 0}, styles_) + Vec3{0.1f, 0.1f, 0.1f};
+            drawModel(*ms, models.get(MDL_FLAG_POLE), m, l, white, 0, 0, 0);
+            drawModel(*ms, models.get(MDL_FLAG_CLOTH), m, l, f.color, 0, 0, 0);
         }
         for (const RenderProjectile& r : v.rockets) {
             if (r.grenade) {

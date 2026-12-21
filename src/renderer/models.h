@@ -65,6 +65,11 @@ enum ModelId {
     MDL_GRENADE,
     MDL_FOREARM_GRENADE,  // fingers around a grenade
     MDL_FOREARM_OPEN,     // just let go
+    MDL_FOREARM_LOW,      // MDL_FOREARM with few triangles, for other players
+    MDL_ARMBAND,          // team color on the upper arm
+    MDL_FLAG_POLE,
+    MDL_FLAG_CLOTH,       // tinted with the team color
+    MDL_FLAG_BASE,
     MDL_COUNT
 };
 

@@ -76,6 +76,21 @@ struct HudData {
     std::string pickupText;
     float pickupAge = 99;
     std::string shaderError;
+    // team modes
+    int mode = 0;               // GameMode
+    int myTeam = -1;
+    int teamScore[2] = {0, 0};
+    int captureLimit = 0;
+    int flagState[2] = {0, 0};  // FlagState
+    bool carryingFlag = false;
+    struct Marker {
+        float x, y;             // screen, 0..1 from the top left
+        int team;
+        bool flag;              // a flag, else a teammate
+        float dist;
+        std::string label;
+    };
+    std::vector<Marker> markers;
 };
 
 void drawHud(UIDraw& ui, const HudData& d, float time);

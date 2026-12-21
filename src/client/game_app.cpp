@@ -122,6 +122,10 @@ void defaults(Config& c) {
     def("sp_timelimit", "10");
     def("sp_fraglimit", "20");
     def("sp_map", "sublevel9");
+    def("sp_mode", "dm");
+    def("sp_capturelimit", "5");
+    def("host_mode", "dm");
+    def("host_capturelimit", "5");
     def("host_name", "SLOPARENA LISTENING POST");
     def("host_port", "27960");
     def("host_maxplayers", "8");
@@ -694,6 +698,12 @@ void GameApp::handleKey(SDL_Scancode sc, bool down, bool repeat) {
                 }
                 break;
             default:
+                if (wasEditing && sc == SDL_SCANCODE_V && (SDL_GetModState() & SDL_KMOD_CTRL)) {  // paste an address
+                    if (char* clip = SDL_GetClipboardText()) {
+                        menu_.paste(clip);
+                        SDL_free(clip);
+                    }
+                }
                 if (!wasEditing) {
                     if (sc == SDL_SCANCODE_W) menu_.keyUp();
                     if (sc == SDL_SCANCODE_S) menu_.keyDown();
@@ -836,7 +846,11 @@ void GameApp::startSinglePlayer(bool testRoom) {
     sc.timeLimitSec = std::clamp(cfg_.getInt("sp_timelimit", 10), 0, 60) * 60;
     sc.fragLimit = std::clamp(cfg_.getInt("sp_fraglimit", 20), 0, 200);
     sc.map = cfg_.getString("sp_map", "sublevel9");
+    for (int m = 0; m < GM_COUNT; ++m)
+        if (cfg_.getString("sp_mode", "dm") == gameModeKey(m)) sc.mode = m;
+    sc.captureLimit = std::clamp(cfg_.getInt("sp_capturelimit", 5), 0, 99);
     if (testRoom) {
+        sc.mode = GM_DM;
         sc.sandbox = true;
         sc.map = kTestRoomMap;
         sc.maxPlayers = 12;
@@ -882,7 +896,9 @@ void GameApp::startHost() {
                                      "--sv_botskill=" + std::to_string(std::clamp(cfg_.getInt("host_skill", 3), 1, 5)),
                                      "--sv_timelimit=" + std::to_string(std::clamp(cfg_.getInt("host_timelimit", 10), 0, 120) * 60),
                                      "--sv_fraglimit=" + std::to_string(std::clamp(cfg_.getInt("host_fraglimit", 30), 0, 500)),
-                                     "--sv_map=" + cfg_.getString("host_map", "sublevel9")};
+                                     "--sv_map=" + cfg_.getString("host_map", "sublevel9"),
+                                     "--sv_mode=" + cfg_.getString("host_mode", "dm"),
+                                     "--sv_capturelimit=" + std::to_string(std::clamp(cfg_.getInt("host_capturelimit", 5), 0, 99))};
     std::string logPath = fsUserDir() + "/hosted_server.out";
     if (!hostProc_.start(args, logPath)) {
         endSession("FAILED TO LAUNCH SERVER PROCESS");
@@ -1219,7 +1235,7 @@ void GameApp::renderGame(float t) {
     view_.fillHud(h, session_, kind_ == SessionKind::SinglePlayer);
     h.fps = fps_;
     h.frameMs = frameMs_;
-    h.showScores = showScores_;
+    h.showScores = showScores_ || cfg_.getBool("debug_scores");  // dev: roster always up
     h.netGraph = cfg_.getBool("cl_netgraph", true);
     h.testRoom = testRoom_;
     h.reloadKey = cfg_.getString(kBindCvars[B_RELOAD]);
@@ -1415,14 +1431,21 @@ std::shared_ptr<MenuPage> GameApp::singlePlayerPage() {
         skillVals.push_back(std::to_string(i));
     }
     std::vector<std::string> maps = listMaps();
+    std::vector<std::string> modes, modeKeys;
+    for (int m = 0; m < GM_COUNT; ++m) {
+        modes.push_back(gameModeName(m));
+        modeKeys.push_back(gameModeKey(m));
+    }
     p->items = {
         action("BEGIN PROGRAM", [this] { startSinglePlayer(); }, "START THE MATCH"),
         action("TEST ROOM", [this] { startSinglePlayer(true); }, "EVERY WEAPON, ENDLESS AMMO, BOTS ON DEMAND"),
         spacer(),
+        choice("GAME MODE", "sp_mode", modes, modeKeys, nullptr, "TEAMS ARE RED AND BLUE. FLAGS NEED AN ARENA WITH FLAG BASES"),
         choice("MACHINE CONTESTANTS", "sp_bots", numbers(1, 7), numbers(1, 7), nullptr, "NUMBER OF BOTS"),
         choice("MACHINE TEMPERAMENT", "sp_skill", skills, skillVals, nullptr, "BOT DIFFICULTY: REACTION, AIM, MOVEMENT"),
         choice("TIME LIMIT (MIN)", "sp_timelimit", {"NONE", "5", "10", "15", "20", "30"}, {"0", "5", "10", "15", "20", "30"}, nullptr),
-        choice("FRAG LIMIT", "sp_fraglimit", {"NONE", "10", "20", "30", "50"}, {"0", "10", "20", "30", "50"}, nullptr),
+        choice("FRAG LIMIT", "sp_fraglimit", {"NONE", "10", "20", "30", "50"}, {"0", "10", "20", "30", "50"}, nullptr, "TEAM DEATHMATCH COUNTS THE FRAGS OF THE WHOLE TEAM"),
+        choice("CAPTURE LIMIT", "sp_capturelimit", {"NONE", "3", "5", "8", "10"}, {"0", "3", "5", "8", "10"}, nullptr, "CAPTURE THE FLAG ONLY"),
         choice("ARENA", "sp_map", maps, maps, nullptr),
     };
     return p;
@@ -1478,16 +1501,23 @@ std::shared_ptr<MenuPage> GameApp::hostPage() {
         skillVals.push_back(std::to_string(i));
     }
     std::vector<std::string> maps = listMaps();
+    std::vector<std::string> modes, modeKeys;
+    for (int m = 0; m < GM_COUNT; ++m) {
+        modes.push_back(gameModeName(m));
+        modeKeys.push_back(gameModeKey(m));
+    }
     p->items = {
         action("START BROADCAST", [this] { startHost(); }),
         spacer(),
+        choice("GAME MODE", "host_mode", modes, modeKeys, nullptr, "TEAMS ARE RED AND BLUE. FLAGS NEED AN ARENA WITH FLAG BASES"),
         textField("SERVER NAME", "host_name", 31, ""),
         textField("UDP PORT", "host_port", 5, "0123456789", "FORWARD THIS UDP PORT ON YOUR ROUTER FOR INTERNET PLAY"),
         choice("MAX PLAYERS", "host_maxplayers", numbers(2, 16), numbers(2, 16), nullptr),
         choice("BOTS", "host_bots", numbers(0, 8), numbers(0, 8), nullptr, "BOTS LEAVE AS HUMANS ARRIVE"),
         choice("BOT TEMPERAMENT", "host_skill", skills, skillVals, nullptr),
         choice("TIME LIMIT (MIN)", "host_timelimit", {"NONE", "5", "10", "15", "20", "30"}, {"0", "5", "10", "15", "20", "30"}, nullptr),
-        choice("FRAG LIMIT", "host_fraglimit", {"NONE", "10", "20", "30", "50"}, {"0", "10", "20", "30", "50"}, nullptr),
+        choice("FRAG LIMIT", "host_fraglimit", {"NONE", "10", "20", "30", "50"}, {"0", "10", "20", "30", "50"}, nullptr, "TEAM DEATHMATCH COUNTS THE FRAGS OF THE WHOLE TEAM"),
+        choice("CAPTURE LIMIT", "host_capturelimit", {"NONE", "3", "5", "8", "10"}, {"0", "3", "5", "8", "10"}, nullptr, "CAPTURE THE FLAG ONLY"),
         choice("ARENA", "host_map", maps, maps, nullptr),
     };
     return p;

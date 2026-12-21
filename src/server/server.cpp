@@ -34,6 +34,10 @@ void ServerConfig::loadFrom(const Config& c) {
     map = c.getString("sv_map", map);
     timeLimitSec = std::clamp(c.getInt("sv_timelimit", timeLimitSec), 0, 7200);
     fragLimit = std::clamp(c.getInt("sv_fraglimit", fragLimit), 0, 999);
+    captureLimit = std::clamp(c.getInt("sv_capturelimit", captureLimit), 0, 99);
+    const std::string m = c.getString("sv_mode", gameModeKey(mode));
+    for (int i = 0; i < GM_COUNT; ++i)
+        if (m == gameModeKey(i)) mode = i;
     autoHop = c.getBool("sv_autohop", autoHop);
     snapRate = std::clamp(c.getInt("sv_snaprate", snapRate), 10, 60);
     allowClientRestart = c.getBool("sv_allow_restart", allowClientRestart);
@@ -73,6 +77,8 @@ bool Server::start(const ServerConfig& cfg, std::string& error) {
     MatchRules rules;
     rules.timeLimitSec = cfg_.timeLimitSec;
     rules.fragLimit = cfg_.fragLimit;
+    rules.mode = cfg_.mode;
+    rules.captureLimit = cfg_.captureLimit;
     rules.autoHop = cfg_.autoHop;
     rules.sandbox = cfg_.sandbox;
     world_->setRules(rules);
@@ -80,7 +86,7 @@ bool Server::start(const ServerConfig& cfg, std::string& error) {
     bots_.clear();
     ensureBotCount();
     world_->restartMatch();
-    LOGI("server '%s' listening on UDP %u, map %s, max %d players, %d bots", cfg_.name.c_str(), cfg_.port,
+    LOGI("server '%s' listening on UDP %u, %s on %s, max %d players, %d bots", cfg_.name.c_str(), cfg_.port, gameModeName(world_->mode()),
          cfg_.map.c_str(), cfg_.maxPlayers, cfg_.bots);
     return true;
 }
@@ -349,6 +355,8 @@ void Server::handleHello(ClientConn& c, ByteReader& r) {
     wm.mapFile = world_->map().file;
     wm.timeLimitSec = (uint16_t)cfg_.timeLimitSec;
     wm.fragLimit = (uint16_t)cfg_.fragLimit;
+    wm.mode = (uint8_t)world_->mode();
+    wm.captureLimit = (uint16_t)cfg_.captureLimit;
     wm.autoHop = cfg_.autoHop;
     wm.allowRestart = cfg_.allowClientRestart;
     wm.restored = restored;
@@ -433,7 +441,9 @@ void Server::sendSnapshots() {
         np.id = (uint8_t)i;
         np.flags = (p.alive ? NPF_ALIVE : 0) | ((p.pm.flags & PMF_CROUCHED) ? NPF_CROUCH : 0) |
                    ((p.pm.flags & PMF_ON_GROUND) ? NPF_GROUND : 0) | (p.firedThisTick ? NPF_FIRING : 0) |
-                   (p.spawnProtectMs > 0 ? NPF_PROTECTED : 0) | (p.isBot ? NPF_BOT : 0);
+                   (p.spawnProtectMs > 0 ? NPF_PROTECTED : 0) | (p.isBot ? NPF_BOT : 0) |
+                   (world_->teamMode() && p.team == TEAM_BLUE ? NPF_TEAM_BLUE : 0) |
+                   (world_->flag(0).carrier == i || world_->flag(1).carrier == i ? NPF_HAS_FLAG : 0);
         np.weapon = p.weapon;
         np.spawnCount = p.spawnCount;
         np.origin = p.pm.origin;
@@ -448,6 +458,11 @@ void Server::sendSnapshots() {
     const auto& items = world_->items();
     for (size_t i = 0; i < items.size() && i < 64; ++i)
         if (items[i].available) base.itemMask |= (1ull << i);
+    for (int t = 0; t < 2; ++t) {
+        base.teamScore[t] = (int16_t)world_->teamScore(t);
+        const FlagInfo& f = world_->flag(t);
+        base.flags[t] = {f.state, (uint8_t)(f.carrier < 0 ? 255 : f.carrier), f.pos};
+    }
 
     for (auto& c : conns_) {
         if (c->playerId < 0) continue;
@@ -480,7 +495,8 @@ void Server::sendScores() {
     for (int i = 0; i < kMaxPlayers; ++i) {
         const Player& p = world_->players()[i];
         if (!p.active) continue;
-        m.entries.push_back({(uint8_t)i, p.name, (int16_t)p.frags, (int16_t)p.deaths, (uint16_t)std::min(p.ping, 9999), p.isBot});
+        m.entries.push_back({(uint8_t)i, p.name, (int16_t)p.frags, (int16_t)p.deaths, (uint16_t)std::min(p.ping, 9999), p.isBot,
+                             (uint8_t)(world_->teamMode() ? p.team : 0), (int16_t)p.captures});
     }
     ByteWriter w;
     writeScores(w, m);

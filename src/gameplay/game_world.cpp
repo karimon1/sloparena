@@ -24,11 +24,45 @@ Vec3 grenadeVelocity(float yaw, float pitch, const Vec3& throwerVelocity) {
 
 GameWorld::GameWorld(std::shared_ptr<MapData> map, uint64_t seed) : map_(std::move(map)), rng_(seed) {
     for (const MapItem& it : map_->items) items_.push_back({it.type, it.pos, true, 0});
+    resetScores();
 }
 
 void GameWorld::setRules(const MatchRules& r) {
     rules_ = r;
+    rules_.mode = std::clamp(rules_.mode, 0, GM_COUNT - 1);
+    if (rules_.mode == GM_CTF && !map_->hasFlags()) {
+        LOGW("map %s has no flags, playing team deathmatch instead", map_->file.c_str());
+        rules_.mode = GM_TDM;
+    }
     moveParams_.autoHop = r.autoHop;
+    if (teamMode()) {  // players already in: alternate them over the teams
+        int n = 0;
+        for (Player& p : players_)
+            if (p.active) p.team = (uint8_t)(n++ & 1);
+    }
+    resetScores();
+}
+
+void GameWorld::resetScores() {
+    teamScore_[0] = teamScore_[1] = 0;
+    for (int t = 0; t < 2; ++t) flags_[t] = {FlagState::Home, -1, map_->flagBase[t], 0};
+    for (Player& p : players_) p.captures = 0;
+    scoreDirty_ = true;
+}
+
+int GameWorld::teamSize(int t) const {
+    int n = 0;
+    for (const Player& p : players_)
+        if (p.active && p.team == t) ++n;
+    return n;
+}
+
+void GameWorld::setTeam(int id, int team) {
+    if (id < 0 || id >= kMaxPlayers || !players_[id].active || players_[id].team == team) return;
+    dropFlag(id);
+    players_[id].team = (uint8_t)(team & 1);
+    if (players_[id].alive) spawnPlayer(id);
+    scoreDirty_ = true;
 }
 
 int GameWorld::playerCount(bool includeBots) const {
@@ -52,6 +86,10 @@ int GameWorld::addPlayer(const std::string& name, bool bot, int botSkill) {
         Player& p = players_[i];
         if (p.active) continue;
         p = Player{};
+        if (teamMode()) {  // the smaller team, the one behind on a tie
+            int r = teamSize(TEAM_RED), b = teamSize(TEAM_BLUE);
+            p.team = r != b ? (r < b ? TEAM_RED : TEAM_BLUE) : (teamScore_[0] <= teamScore_[1] ? TEAM_RED : TEAM_BLUE);
+        }
         p.active = true;
         p.isBot = bot;
         p.name = name;
@@ -65,6 +103,7 @@ int GameWorld::addPlayer(const std::string& name, bool bot, int botSkill) {
 
 void GameWorld::removePlayer(int id) {
     if (id < 0 || id >= kMaxPlayers) return;
+    dropFlag(id);
     players_[id].active = false;
     players_[id].alive = false;
     // orphan projectiles keep flying but are credited to nobody
@@ -83,22 +122,33 @@ void GameWorld::placePlayer(int id, const Vec3& pos, float yaw) {
 
 int GameWorld::pickSpawn(int id) {
     const auto& spawns = map_->spawns;
+    const bool teams = teamMode();
+    const int team = players_[id].team;
+    bool ownSpawns = false;  // the map has spawns for this team: only those are used
+    for (const MapSpawn& s : spawns) ownSpawns |= teams && s.team == team;
     std::vector<std::pair<float, int>> scored;
     for (int s = 0; s < (int)spawns.size(); ++s) {
         // test room: people start at the near end (first half of the list), fighting bots at the far end
         if (rules_.sandbox && spawns.size() > 1 && (s * 2 >= (int)spawns.size()) != players_[id].isBot) continue;
+        if (ownSpawns ? spawns[s].team != team : spawns[s].team >= 0 && teams) continue;
         float best = 1e9f;
         bool blocked = false;
         for (int j = 0; j < kMaxPlayers; ++j) {
             const Player& o = players_[j];
             if (j == id || !o.active || !o.alive) continue;
             float d = length(o.pm.origin - spawns[s].pos);
-            best = std::min(best, d);
+            if (!teams || o.team != team) best = std::min(best, d);  // away from enemies, teammates are fine
             if (d < 64.0f) blocked = true;
         }
         if (!blocked) scored.push_back({best + rng_.range(0, 400), s});
     }
-    if (scored.empty()) return rng_.rangeInt(0, (int)spawns.size() - 1);
+    if (scored.empty()) {  // all taken: any spawn this player may use
+        std::vector<int> allowed;
+        for (int s = 0; s < (int)spawns.size(); ++s)
+            if (!(ownSpawns ? spawns[s].team != team : spawns[s].team >= 0 && teams)) allowed.push_back(s);
+        if (allowed.empty()) return rng_.rangeInt(0, (int)spawns.size() - 1);
+        return allowed[rng_.rangeInt(0, (int)allowed.size() - 1)];
+    }
     std::sort(scored.begin(), scored.end(), [](auto& a, auto& b) { return a.first > b.first; });
     int pickFrom = std::max(1, (int)scored.size() / 2);
     return scored[rng_.rangeInt(0, pickFrom - 1)].second;
@@ -150,6 +200,7 @@ void GameWorld::restartMatch() {
         players_[i].frags = players_[i].deaths = 0;
         spawnPlayer(i);
     }
+    resetScores();
     setState(rules_.sandbox ? MatchState::Live : MatchState::Warmup);
 }
 
@@ -411,6 +462,7 @@ void GameWorld::damage(int victim, int attacker, int amount, const Vec3& dir, fl
     Player& v = players_[victim];
     if (!v.alive || matchState_ == MatchState::Intermission) return;
     if (v.spawnProtectMs > 0 && attacker != victim) return;
+    if (teamMode() && attacker >= 0 && attacker != victim && players_[attacker].team == v.team) return;  // no friendly fire
     // knockback uses the undamped amount so self mortar-jumps work
     Vec3 kick = dir * ((float)std::min(amount, 200) * knockScale);
     v.pm.velocity += kick;
@@ -434,19 +486,121 @@ void GameWorld::killPlayer(int id, int attacker, int weapon, bool head) {
     v.throwMs = v.reloadMs = 0;
     v.respawnMs = 0;
     v.deaths++;
+    dropFlag(id);
+    const bool live = matchState_ == MatchState::Live;
     if (attacker >= 0 && attacker != id && attacker < kMaxPlayers && players_[attacker].active) {
         players_[attacker].frags++;
+        if (live && rules_.mode == GM_TDM) teamScore_[players_[attacker].team]++;
     } else {
         v.frags--;  // suicide / world
+        if (live && rules_.mode == GM_TDM) teamScore_[v.team]--;
         attacker = attacker == id ? id : 255;
     }
     emit({EventType::Kill, (uint8_t)attacker, (uint8_t)id, (int16_t)weapon, v.pm.origin, {}, (uint8_t)(head ? EVF_HEADSHOT : 0)});
     scoreDirty_ = true;
-    if (matchState_ == MatchState::Live && attacker < kMaxPlayers && players_[attacker].frags >= rules_.fragLimit &&
-        rules_.fragLimit > 0) {
-        emit({EventType::MatchEnd, (uint8_t)attacker, 0, 0, {}, {}});
-        setState(MatchState::Intermission);
+    if (!live || rules_.fragLimit <= 0 || attacker >= kMaxPlayers) return;
+    if (rules_.mode == GM_DM ? players_[attacker].frags >= rules_.fragLimit
+                             : rules_.mode == GM_TDM && teamScore_[players_[attacker].team] >= rules_.fragLimit)
+        endMatch(attacker);
+}
+
+// Ends the match now: the team ahead wins (team modes), else the player with the most frags.
+void GameWorld::endMatch(int bestPlayer) {
+    uint8_t result = 0;
+    if (teamMode()) {
+        result = teamScore_[0] == teamScore_[1] ? 3 : (teamScore_[0] > teamScore_[1] ? 1 : 2);
+        if (result != 3 && (bestPlayer < 0 || players_[bestPlayer].team != result - 1)) bestPlayer = -1;
     }
+    if (bestPlayer < 0)
+        for (int i = 0; i < kMaxPlayers; ++i) {
+            const Player& p = players_[i];
+            if (!p.active || ((result == 1 || result == 2) && p.team != result - 1)) continue;
+            if (bestPlayer < 0 || p.frags + 3 * p.captures > players_[bestPlayer].frags + 3 * players_[bestPlayer].captures) bestPlayer = i;
+        }
+    emit({EventType::MatchEnd, (uint8_t)(bestPlayer < 0 ? 255 : bestPlayer), result, 0, {}, {}});
+    setState(MatchState::Intermission);
+}
+
+// ---------------------------------------------------------------- capture the flag
+void GameWorld::dropFlag(int id) {
+    for (int t = 0; t < 2; ++t) {
+        FlagInfo& f = flags_[t];
+        if (f.state != FlagState::Carried || f.carrier != id) continue;
+        const Player& p = players_[id];
+        if (p.pm.origin.y < map_->collision.bounds().mins.y - 100.0f) {  // fell out of the world with it
+            returnFlag(t, -1);
+            continue;
+        }
+        const Vec3 half{6, 0, 6};
+        Vec3 from = p.pm.origin + Vec3{0, 8, 0};
+        f.pos = map_->collision.trace(from, from - Vec3{0, 2000, 0}, half * -1.0f, half + Vec3{0, 8, 0}, MASK_PLAYER).endpos;
+        f.state = FlagState::Dropped;
+        f.carrier = -1;
+        f.droppedMs = 0;
+        emit({EventType::FlagDropped, (uint8_t)id, (uint8_t)t, 0, f.pos, {}});
+        scoreDirty_ = true;
+    }
+}
+
+void GameWorld::returnFlag(int t, int by) {
+    flags_[t] = {FlagState::Home, -1, map_->flagBase[t], 0};
+    emit({EventType::FlagReturned, (uint8_t)(by < 0 ? 255 : by), (uint8_t)t, 0, map_->flagBase[t], {}});
+    scoreDirty_ = true;
+}
+
+void GameWorld::updateFlags(int dtMs) {
+    if (rules_.mode != GM_CTF) return;
+    for (int t = 0; t < 2; ++t) {
+        FlagInfo& f = flags_[t];
+        if (f.state == FlagState::Carried) f.pos = players_[f.carrier].pm.origin;
+        if (f.state == FlagState::Dropped && (f.droppedMs += dtMs) >= kFlagReturnMs) returnFlag(t, -1);
+    }
+    if (matchState_ != MatchState::Live) return;
+    for (int i = 0; i < kMaxPlayers; ++i) {
+        Player& p = players_[i];
+        if (!p.active || !p.alive) continue;
+        const AABB box{p.pm.origin + kPlayerMins, p.pm.origin + playerMaxs(p.pm)};
+        for (int t = 0; t < 2; ++t) {
+            FlagInfo& f = flags_[t];
+            if (f.state == FlagState::Carried || !box.overlaps({f.pos - Vec3{14, 0, 14}, f.pos + Vec3{14, 60, 14}})) continue;
+            if (p.team != t) {
+                f.state = FlagState::Carried;
+                f.carrier = i;
+                p.spawnProtectMs = std::min(p.spawnProtectMs, 0);
+                emit({EventType::FlagTaken, (uint8_t)i, (uint8_t)t, 0, f.pos, {}});
+                scoreDirty_ = true;
+            } else if (f.state == FlagState::Dropped) {
+                returnFlag(t, i);
+            } else if (flags_[1 - t].carrier == i) {  // home with the enemy flag, own flag in place
+                const int enemy = 1 - t;
+                flags_[enemy] = {FlagState::Home, -1, map_->flagBase[enemy], 0};
+                teamScore_[t]++;
+                p.captures++;
+                emit({EventType::FlagCaptured, (uint8_t)i, (uint8_t)enemy, 0, f.pos, {}});
+                scoreDirty_ = true;
+                if (rules_.captureLimit > 0 && teamScore_[t] >= rules_.captureLimit) {
+                    endMatch(i);
+                    return;
+                }
+            }
+        }
+    }
+}
+
+// Teams more than one apart: a bot (preferably a dead one) changes sides; people only if no bot can.
+void GameWorld::balanceTeams() {
+    if (!teamMode()) return;
+    const int r = teamSize(TEAM_RED), b = teamSize(TEAM_BLUE);
+    if (std::abs(r - b) < 2) return;
+    const int from = r > b ? TEAM_RED : TEAM_BLUE;
+    int pick = -1, rank = 99;
+    for (int i = 0; i < kMaxPlayers; ++i) {
+        const Player& p = players_[i];
+        if (!p.active || p.team != from || flags_[1 - from].carrier == i) continue;
+        int k = (p.isBot ? 0 : 2) + (p.alive ? 1 : 0);
+        if (k < rank) { rank = k; pick = i; }
+    }
+    if (pick >= 0) setTeam(pick, 1 - from);
 }
 
 void GameWorld::radiusDamage(const Vec3& pos, int attacker, int ignore, int maxDamage, float radius, int weapon) {
@@ -551,6 +705,7 @@ void GameWorld::tick() {
                     players_[i].frags = players_[i].deaths = 0;
                     spawnPlayer(i);
                 }
+                resetScores();
                 projectiles_.clear();
                 for (ItemState& it : items_) { it.available = true; it.respawnMs = 0; }
                 setState(MatchState::Live);
@@ -559,13 +714,7 @@ void GameWorld::tick() {
             break;
         }
         case MatchState::Live:
-            if (rules_.timeLimitSec > 0 && stateMs_ >= rules_.timeLimitSec * 1000) {
-                int best = -1;
-                for (int i = 0; i < kMaxPlayers; ++i)
-                    if (players_[i].active && (best < 0 || players_[i].frags > players_[best].frags)) best = i;
-                emit({EventType::MatchEnd, (uint8_t)(best < 0 ? 255 : best), 0, 0, {}, {}});
-                setState(MatchState::Intermission);
-            }
+            if (rules_.timeLimitSec > 0 && stateMs_ >= rules_.timeLimitSec * 1000) endMatch(-1);
             break;
         case MatchState::Intermission:
             if (stateMs_ >= kIntermissionMs) restartMatch();
@@ -650,6 +799,9 @@ void GameWorld::tick() {
         pr.pos = next;
         ++i;
     }
+
+    balanceTeams();
+    updateFlags(dtMs);
 
     // ---- items
     for (ItemState& it : items_) {

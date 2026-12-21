@@ -25,8 +25,9 @@ the banner and the four weapon shots afterwards.
 
 ## Quick start
 
-Version 1.6.0 adds recoil and shows your own shots, impacts and rockets the moment you fire, also on
-a slow connection. It plays together with 1.5.x (network protocol 7); 1.4.0 or older cannot join.
+Version 1.7.0 adds team deathmatch and capture the flag, two new bright arenas (TWIN STUDIOS and
+RELAY FARM), aiming down the sights on every weapon, a sharper and steadier picture, and better lit
+LONGWAVE. It uses network protocol 8: 1.6.x or older cannot play with it, so everyone has to update.
 
 ```sh
 ./run_game.sh        # builds on first run, then launches the client
@@ -58,7 +59,7 @@ Requirements and installation steps for other distributions are in
 | W A S D | move |
 | Space | jump. Hold to bunny-hop: speed is kept on landing |
 | Left Ctrl | crouch |
-| Mouse1 / Mouse2 | fire / aim (red dot on DROPOUT, scope on SIGNOFF) |
+| Mouse1 / Mouse2 | fire / aim down the sight (every weapon) |
 | R | reload (an empty magazine reloads by itself) |
 | 1 2 3 4 5 6 | select a weapon; 6 is the grenade |
 | Wheel up / down | previous / next carried weapon, wrapping around; missing weapons are skipped |
@@ -79,9 +80,9 @@ half self-damage).
 | Weapon | Role | Damage | Headshot | Rate | Magazine | Reload |
 |---|---|---|---|---|---|---|
 | **DROPOUT** | red-dot carbine, your starting weapon | 24 | x2.5 | 600 RPM | 25 | 1.6 s |
-| **BLACKOUT** | splash mortar with knockback | 120 direct, 100 splash | - | 75 RPM | 4 | 2.2 s |
+| **BLACKOUT** | splash mortar with knockback, 2.5x scope | 120 direct, 100 splash | - | 75 RPM | 4 | 2.2 s |
 | **SIGNOFF** | scoped bolt-action sniper rifle | 95 | x2.5 | 50 RPM | 5 | 2.5 s |
-| **HARDLINE** | heavy automatic rifle, accurate at mid range | 32 | x2.5 | 600 RPM | 30 | 2.0 s |
+| **HARDLINE** | heavy automatic rifle, iron sights; one headshot kills | 32 | x3.2 | 600 RPM | 30 | 2.0 s |
 | **CROSSTALK** | compact automatic for close range | 20 | x2 | 800 RPM | 32 | 1.7 s |
 
 The automatics drop a full-health player in 4-5 body hits.
@@ -91,9 +92,10 @@ pull the mouse down against it. The aim settles back when you let go. Crouching 
 recoil to about half and the spread to 65%; aiming down the sight cuts the recoil by a quarter. Changing weapons cancels a reload; rounds
 left in the magazine are never lost.
 
-Hold Mouse2 (or Xbox LT) with DROPOUT for about 2.2x magnification through its red dot, or with
-SIGNOFF for a 4.5x scope. Shots go exactly where the dot or reticle points once the sight is up
-(under 0.2 s); from the hip both weapons spread, SIGNOFF heavily. Look sensitivity scales with the
+Hold Mouse2 (or Xbox LT) to aim down the sight of any weapon: DROPOUT's red dot (about 2.2x),
+SIGNOFF's 4.5x scope, BLACKOUT's 2.5x launcher scope with range rings, and the iron sights (rear
+notch, front post) of HARDLINE (1.5x) and CROSSTALK (1.35x). Aimed shots are much tighter than hip
+fire and go where the sight points once it is up (under 0.2 s). Look sensitivity scales with the
 magnification.
 
 **Grenades.** The grenade is a weapon: select it with 6, the wheel or Q, then click to throw, or hold
@@ -101,9 +103,22 @@ Mouse1 to keep the arm raised and let go to throw. Selecting another weapon firs
 explode 1.9 s after leaving the hand: up to 130 damage, fading to nothing at 220 units, and walls
 block it. Everyone sees the thrower raise an arm and swing it.
 
-**Headshots.** The server tests a separate head volume. A SIGNOFF headshot kills a full-health
-player even through 100 armor. Headshots have their own gold hit marker, sound and kill-feed tag.
-Armor takes 35% of all damage until it runs out.
+**Headshots.** The server tests a separate head volume. Armor does not cover the head, so a SIGNOFF or
+HARDLINE headshot kills a full-health player even with armor. Headshots have their own gold hit
+marker, sound and kill-feed tag. Armor takes 35% of body damage until it runs out.
+
+**Game modes.** Choose one in SINGLE PLAYER or HOST, or with `sv_mode` on a dedicated server:
+- **DEATHMATCH**: everyone for themselves; the frag limit is per player.
+- **TEAM DEATHMATCH**: RED against BLUE, teams balanced automatically (bots change sides when
+  needed). No friendly fire. Team frags count toward the frag limit. Works on every arena.
+- **CAPTURE THE FLAG**: touch the enemy flag to take it and bring it to your own flag, which has to
+  be at home. A carrier who dies drops the flag; touching your own dropped flag sends it home, and it
+  goes home by itself after 30 s. Needs an arena with flag bases (LONGWAVE, TWIN STUDIOS, RELAY
+  FARM); elsewhere it is played as team deathmatch.
+
+Team mates wear glowing armbands in their team color and have a marker and name over their heads.
+The HUD shows both team scores and, in capture the flag, where each flag is; flags carry a marker
+with their distance. Tab shows the roster by team.
 
 Open **Settings → Controls** and click or select a binding to capture a key, mouse button or
 wheel direction. A wheel direction bound there does only that and stops cycling weapons. The new assignment is saved as soon as it is captured; Escape cancels, and
@@ -114,9 +129,10 @@ and ammo.
 
 ### Single player
 In MENU → SINGLE PLAYER you choose:
+- game mode (deathmatch, team deathmatch, capture the flag)
 - 1–7 bots
 - difficulty, from INTERN to THE NETWORK
-- time limit, frag limit and arena
+- time limit, frag limit, capture limit and arena
 
 The match runs on an in-process authoritative server over the loopback interface, so it uses the
 same code paths as online play. Esc pauses and the pause menu can restart the match.
@@ -129,6 +145,7 @@ fights back, F7 removes them all. The damage, hits and time to kill are shown on
 - **Server browser.** Finds LAN servers by UDP broadcast and queries your favorites directly
   (internet servers), showing ping, map and player counts.
 - **Join by address.** Accepts `host`, `host:port` or `ip:port`. The default port is 27960/UDP.
+  Typing (or pasting with Ctrl+V) replaces the old address; Backspace clears it.
 - **Host a server.** Starts `sloparena_server` as a separate process with the settings you choose,
   then joins it. Other players connect to your IP and port. For internet play, forward the UDP
   port on your router.
@@ -164,14 +181,14 @@ Built executables:
   `./run_game.sh --r_scale=0.75 --connect=10.0.0.5`. These overrides are not saved.
 - **Server.** Settings are in `config/server.cfg` (all keys are documented there) and accept the
   same `--key=value` / `+key value` overrides.
-- **Graphics.** Every remaining signal effect (grade, chroma, VHS bleed, noise, distortion and
-  persistence) can be toggled and tuned independently. Use
-  MENU → SETTINGS → SIGNAL EFFECTS, or the `fx_*` keys.
-- **Older GPUs.** Lower `r_scale` (internal resolution), set `r_quality = 0`, set
-  `fps_max = 60`, or turn off `fx_persistence`.
+- **Graphics.** The picture is rendered at full resolution with smooth, anisotropically filtered
+  textures and no dithering, vertex wobble or screen effects. The old analog effects can still be
+  switched on by hand with the `fx_*` keys in the config file.
+- **Older GPUs.** Lower `r_scale` (internal resolution, e.g. 0.75), set `r_quality = 0` or
+  `r_msaa = 2`, or set `fps_max = 60`.
 
-Measured on an Intel HD Graphics 6000 (Broadwell iGPU, Mesa 26) at 1440×847 with vsync off,
-with all remaining effects on and 3 bots: about 110–150 FPS on average. Bandwidth is about 5–7 KB/s
+Measured on an Intel HD Graphics 6000 (Broadwell iGPU, Mesa 26) at 1280×720 with vsync off, full
+resolution and 7 bots: about 190 FPS on LONGWAVE and 240 on SUBLEVEL 9 on average. Bandwidth is about 5–7 KB/s
 downstream and about 5 KB/s upstream per client. The HUD telemetry shows live FPS, latency,
 bandwidth, packet loss, snapshot rate and prediction error.
 
@@ -193,7 +210,8 @@ bandwidth, packet loss, snapshot rate and prediction error.
 | `src/utilities` | small standalone helpers (PNG encoder) |
 | `include/sloparena` | public headers (version) |
 | `shaders/` | modular GLSL: `common/` includes, `world/`, `fx/`, `ui/`, `post/` |
-| `maps/` | arenas (`.dam` text format): `sublevel9`, `longwave` |
+| `maps/` | arenas (`.dam` text format): `sublevel9`, `longwave`, `twinstudios`, `relayfarm` |
+| `tools/maps/` | the generators of the generated arenas, and `tools/maplight.cpp`, a light report per map |
 | `assets/` | generated models and the bundled font (DejaVu Sans Mono, see its LICENSE) |
 | `config/` | example client/server configuration |
 | `tests/` | test suite, shader validation, multi-process multiplayer test |

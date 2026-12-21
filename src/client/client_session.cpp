@@ -597,6 +597,14 @@ std::string ClientSession::playerName(int id) const {
     return id == 255 ? "THE FACILITY" : "UNKNOWN";
 }
 
+int ClientSession::teamOf(int id) const {
+    for (const NetPlayer& p : last_.players)
+        if (p.id == id) return (p.flags & NPF_TEAM_BLUE) ? TEAM_BLUE : TEAM_RED;
+    for (const ScoreEntry& e : scores_.entries)
+        if (e.id == id) return e.team;
+    return -1;
+}
+
 std::vector<GameEvent> ClientSession::takeEvents() {
     std::vector<GameEvent> e;
     e.swap(events_);

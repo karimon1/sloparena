@@ -7,7 +7,7 @@ PLAY
   click "More info" -> "Run anyway".
 
 PLAY WITH A FRIEND (Linux or Windows - they can play together)
-  Everyone needs the same version: 1.5.0 cannot join 1.4.0 or older games.
+  Everyone needs the same version: 1.7.0 cannot play with 1.6.x or older.
   Joining:  MULTIPLAYER -> JOIN BY ADDRESS -> type the host IP, e.g. 203.0.113.7:27960
   Hosting:  MULTIPLAYER -> HOST A SERVER -> START BROADCAST
             Allow sloparena_server.exe through Windows Firewall when asked.

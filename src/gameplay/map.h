@@ -6,7 +6,8 @@
 //   box   x0 y0 z0 x1 y1 z1 MAT[/TOP[/BOTTOM]] [solid|clip|sludge|nodraw] [scale=S]
 //   wedge x0 y0 z0 x1 y1 z1 +x|-x|+z|-z MAT[/TOP[/BOTTOM]] [flags]
 //   light x y z r g b radius [steady|flicker|buzz|pulse]
-//   spawn x y z yaw
+//   spawn x y z yaw [red|blue]   (team spawns; plain ones are for everybody)
+//   flag red|blue x y z           (capture the flag bases)
 //   item <type> x y z
 //   pad x0 y0 z0 x1 y1 z1 vx vy vz
 //   prop <model> x y z yaw scale
@@ -44,6 +45,7 @@ struct MapLight {
 struct MapSpawn {
     Vec3 pos;
     float yaw = 0;
+    int team = -1;  // -1 anyone, else TeamId
 };
 
 struct MapItem {
@@ -78,9 +80,18 @@ struct MapData {
     std::vector<JumpPad> pads;
     std::vector<MapProp> props;
     std::vector<MapHurt> hurts;
+    Vec3 flagBase[2];
+    bool hasFlag[2] = {false, false};
+    bool hasFlags() const { return hasFlag[0] && hasFlag[1]; }
 
     CollisionWorld collision;  // built from brushDefs (index-aligned)
 };
+
+// Static light at a point from the map's lights (shadowed by brushes) and its ambient: the steady part,
+// the strength of each animated style (flicker, buzz, pulse) and their mean color. A zero normal makes
+// it an omnidirectional probe. Shared by the renderer and the map brightness checks.
+void computeMapLight(const MapData& map, const Vec3& p, const Vec3& n, Vec3& steady, Vec3& styled, Vec3& styleColor);
+float mapBrightness(const MapData& map, const Vec3& p);  // luminance of a probe, styles at full strength
 
 // Parses map text. On failure returns nullptr and fills `error`.
 std::shared_ptr<MapData> parseMap(const std::string& text, std::string& error);

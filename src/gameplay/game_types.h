@@ -7,7 +7,7 @@ namespace da {
 
 constexpr int kMaxPlayers = 16;
 constexpr int kMaxNameLen = 16;
-constexpr uint16_t kProtocolVersion = 7;
+constexpr uint16_t kProtocolVersion = 8;
 constexpr uint16_t kDefaultPort = 27960;
 
 // ---------------------------------------------------------------- weapons
@@ -180,6 +180,23 @@ constexpr int kIntermissionMs = 9000;
 constexpr int kRespawnDelayMs = 1500;
 constexpr int kForceRespawnMs = 5000;
 constexpr int kSpawnProtectMs = 1200;
+
+// ---------------------------------------------------------------- game modes and teams
+enum GameMode : uint8_t { GM_DM = 0, GM_TDM = 1, GM_CTF = 2, GM_COUNT };
+enum TeamId : uint8_t { TEAM_RED = 0, TEAM_BLUE = 1 };
+constexpr int kTeamCount = 2;
+enum class FlagState : uint8_t { Home = 0, Carried = 1, Dropped = 2 };
+constexpr int kFlagReturnMs = 30000;  // a dropped flag nobody touches goes home by itself
+
+inline const char* gameModeName(int m) {
+    static const char* n[GM_COUNT] = {"DEATHMATCH", "TEAM DEATHMATCH", "CAPTURE THE FLAG"};
+    return n[m < 0 || m >= GM_COUNT ? 0 : m];
+}
+inline const char* gameModeKey(int m) {  // sv_mode values
+    static const char* n[GM_COUNT] = {"dm", "tdm", "ctf"};
+    return n[m < 0 || m >= GM_COUNT ? 0 : m];
+}
+inline const char* teamName(int t) { return t == TEAM_BLUE ? "BLUE" : "RED"; }
 
 // Bot difficulty labels (1..5)
 inline const char* botSkillName(int s) {

@@ -133,6 +133,7 @@ private:
     int testVictim_ = -1, testDealt_ = 0, testHits_ = 0;
     float testFirst_ = 0, testLast_ = -99;
     std::string testLine_;
+    std::vector<HudData::Marker> markers_;  // projected in buildScene, shown by the HUD
     float stepAccum_ = 0;
     float rollSmooth_ = 0;
     int lastHealth_ = 100;

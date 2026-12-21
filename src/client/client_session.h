@@ -125,6 +125,10 @@ public:
     uint64_t itemMask() const { return last_.itemMask; }
     const ScoresMsg& scores() const { return scores_; }
     std::string playerName(int id) const;
+    int mode() const { return welcome_.mode; }
+    bool teamMode() const { return welcome_.mode != GM_DM; }
+    int teamOf(int id) const;  // TeamId, -1 unknown
+    int localTeam() const { return teamOf(clientId_); }
     uint32_t renderServerTimeMs() const;
     MatchState matchState() const { return last_.matchState; }
     int timeLeftMs() const;

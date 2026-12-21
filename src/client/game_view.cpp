@@ -187,7 +187,8 @@ void GameView::predictOwnShot(const LocalEvent& e, ClientSession& s) {
     ShotPrediction p = predictShot(map->collision, e.eye, dir, def.range, s.remotePlayers());
     shotFx(e.weapon, muzzlePos(e.weapon), p.end, dir, p.what, p.head, s);
     ownShots_.push_back({now_, p.what});
-    if (p.what == SHOT_PLAYER && spread < 0.004f) {
+    const bool mate = s.teamMode() && p.victim >= 0 && s.teamOf(p.victim) == s.localTeam();  // no friendly fire: no marker
+    if (p.what == SHOT_PLAYER && spread < 0.004f && !mate) {
         hitMarker_ = 1.0f;
         hitMarkerHead_ = p.head;
         hitMarkerKill_ = false;
@@ -493,8 +494,43 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
             break;
         case EventType::MatchEnd: {
             a_->play2D(SND_MATCH_END, 0.9f, 1.0f, AudioBus::Ui);
-            std::string winner = e.a < kMaxPlayers ? name(e.a) : "NOBODY";
-            centerMsg("OFF AIR", "WINNER: " + winner, 5.0f, e.a == me ? kCenterGreen : kCenterAmber);
+            if (e.b == 3) {
+                centerMsg("OFF AIR", "DRAW: THE TEAMS ARE LEVEL", 5.0f, kCenterAmber);
+            } else if (e.b == 1 || e.b == 2) {
+                const int t = e.b - 1;
+                centerMsg(t == s.localTeam() ? "YOUR TEAM WINS" : "YOUR TEAM LOSES", std::string(teamName(t)) + " TEAM TAKES THE PROGRAM", 5.0f,
+                          t == s.localTeam() ? kCenterGreen : kCenterRed);
+            } else {
+                std::string winner = e.a < kMaxPlayers ? name(e.a) : "NOBODY";
+                centerMsg("OFF AIR", "WINNER: " + winner, 5.0f, e.a == me ? kCenterGreen : kCenterAmber);
+            }
+            break;
+        }
+        case EventType::FlagTaken:
+        case EventType::FlagDropped:
+        case EventType::FlagReturned:
+        case EventType::FlagCaptured: {
+            const int t = e.b & 1;
+            const bool ours = t == s.localTeam();
+            const std::string flagName = std::string(teamName(t)) + " FLAG", who = e.a == 255 ? "" : (e.a == me ? "YOU" : name(e.a));
+            Vec3 col = teamColor(t);
+            r_->particles.pickup(e.p0 + Vec3{0, 30, 0}, col);
+            if (e.type == EventType::FlagTaken) {
+                a_->play2D(ours ? SND_PAIN : SND_PICKUP_WEAPON, 0.6f, ours ? 0.7f : 1.2f, AudioBus::Ui);
+                if (e.a == me) centerMsg("YOU HAVE THE FLAG", "BRING IT HOME TO YOUR OWN FLAG", 3.0f, kCenterGreen);
+                else centerMsg(ours ? "OUR FLAG IS TAKEN" : "ENEMY FLAG TAKEN", who + " HAS THE " + flagName, 2.5f, ours ? kCenterRed : kCenterGreen);
+            } else if (e.type == EventType::FlagDropped) {
+                centerMsg(flagName + " DROPPED", ours ? "TOUCH IT TO SEND IT HOME" : "PICK IT UP", 2.0f, kCenterAmber);
+            } else if (e.type == EventType::FlagReturned) {
+                a_->play2D(SND_RESPAWN, 0.7f, 1.0f, AudioBus::Ui);
+                centerMsg(flagName + " RETURNED", who.empty() ? "IT WAS LEFT TOO LONG" : "BY " + who, 2.0f, ours ? kCenterGreen : kCenterAmber);
+            } else {
+                a_->play2D(ours ? SND_MATCH_END : SND_MATCH_START, 0.9f, 1.0f, AudioBus::Ui);
+                const int scorer = 1 - t;
+                centerMsg(scorer == s.localTeam() ? "WE SCORED" : "THEY SCORED", who + " CAPTURED THE " + flagName, 3.0f,
+                          scorer == s.localTeam() ? kCenterGreen : kCenterRed);
+                flashFx_ = std::max(flashFx_, 0.25f);
+            }
             break;
         }
         case EventType::Countdown:
@@ -708,7 +744,9 @@ void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch
         rp.crouched = p.flags & NPF_CROUCH;
         rp.onGround = p.flags & NPF_GROUND;
         rp.weapon = p.weapon;
-        rp.color = playerColor(p.id);
+        const int team = s.teamMode() ? s.teamOf(p.id) : -1;
+        rp.color = team >= 0 ? teamColor(team) : playerColor(p.id);
+        rp.team = team >= 0;
         rp.protectedFlicker = p.flags & NPF_PROTECTED;
         if (p.id < kMaxPlayers) {
             const PlayerFx& f = pfx_[p.id];
@@ -721,6 +759,35 @@ void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch
         }
         v.players.push_back(rp);
     }
+    // flags, and screen markers for flags and teammates
+    v.flags.clear();
+    markers_.clear();
+    const Mat4 vp = cam.viewProj();
+    auto mark = [&](const Vec3& at, int team, bool flag, const std::string& label) {
+        Vec4 c = vp * Vec4(at, 1.0f);
+        if (c.w < 1.0f) return;
+        float x = c.x / c.w, y = c.y / c.w;
+        if (std::fabs(x) > 1.0f || std::fabs(y) > 1.0f) return;
+        markers_.push_back({0.5f + 0.5f * x, 0.5f - 0.5f * y, team, flag, length(at - eyePos_), label});
+    };
+    if (const auto map = s.map(); map && s.mode() == GM_CTF) {
+        for (int t = 0; t < 2; ++t) {
+            const NetFlag& f = s.lastSnapshot().flags[t];
+            RenderFlag rf;
+            rf.pos = f.pos;
+            rf.base = map->flagBase[t];
+            rf.color = teamColor(t);
+            rf.carried = f.state == FlagState::Carried;
+            rf.show = !(rf.carried && f.carrier == s.clientId());
+            for (const RemotePlayerView& p : s.remotePlayers())
+                if (rf.carried && p.id == f.carrier) { rf.pos = p.origin; rf.carrierYaw = p.yaw; }
+            v.flags.push_back(rf);
+            if (rf.show) mark(rf.pos + Vec3{0, 72, 0}, t, true, f.state == FlagState::Dropped ? "DROPPED" : (rf.carried ? "TAKEN" : ""));
+        }
+    }
+    if (s.teamMode() && alive)
+        for (const RemotePlayerView& p : s.remotePlayers())
+            if ((p.flags & NPF_ALIVE) && s.teamOf(p.id) == s.localTeam()) mark(p.origin + Vec3{0, 74, 0}, s.localTeam(), false, s.playerName(p.id));
     // items
     v.items.clear();
     if (const auto map = s.map()) {
@@ -821,6 +888,15 @@ void GameView::fillHud(HudData& h, ClientSession& s, bool singlePlayer) {
     h.chat = &chatLog;
     h.center = &center;
     h.pickupText = pickupText_;
+    h.mode = s.mode();
+    h.myTeam = s.teamMode() ? s.localTeam() : -1;
+    h.captureLimit = s.welcome().captureLimit;
+    for (int t = 0; t < 2; ++t) {
+        h.teamScore[t] = sn.teamScore[t];
+        h.flagState[t] = (int)sn.flags[t].state;
+        if (sn.flags[t].state == FlagState::Carried && sn.flags[t].carrier == s.clientId()) h.carryingFlag = true;
+    }
+    h.markers = markers_;
     h.pickupAge = pickupAge_;
 }
 

@@ -119,6 +119,7 @@ void Menu::keyEnter() {
             return;
         case MenuItemKind::Text:
             editing_ = true;
+            editFresh_ = true;
             editBuf_ = cfg_.getString(it.cvar);
             if (sound.select) sound.select();
             return;
@@ -153,7 +154,10 @@ void Menu::keyBack() {
 }
 
 void Menu::keyBackspace() {
-    if (editing_ && !editBuf_.empty()) editBuf_.pop_back();
+    if (editing_ && editFresh_) {  // the whole old value goes at once
+        editBuf_.clear();
+        editFresh_ = false;
+    } else if (editing_ && !editBuf_.empty()) editBuf_.pop_back();
     else if (top() && !top()->items.empty() && top()->items[(size_t)top()->selected].kind == MenuItemKind::Bind) {
         MenuItem& it = top()->items[(size_t)top()->selected];
         cfg_.set(it.cvar, ""); changed(it);
@@ -168,9 +172,17 @@ void Menu::captureBind(const std::string& value) {
     if (sound.select) sound.select();
 }
 
+void Menu::paste(const std::string& text) {
+    size_t a = text.find_first_not_of(" \t\r\n"), b = text.find_last_not_of(" \t\r\n");
+    if (a == std::string::npos) return;
+    textInput(text.substr(a, b - a + 1));
+}
+
 void Menu::textInput(const std::string& s) {
     if (!editing_ || !top()) return;
     const MenuItem& it = top()->items[(size_t)top()->selected];
+    if (editFresh_ && !s.empty()) editBuf_.clear();
+    editFresh_ = false;
     for (char c : s) {
         if ((unsigned char)c < 32 || (unsigned char)c > 126) continue;
         if (!it.allowed.empty() && it.allowed.find(c) == std::string::npos) continue;
@@ -298,7 +310,12 @@ void Menu::draw(UIDraw& ui, float t, bool overGame) {
         ui.text(x0 + 22 * s, y + 3 * s, label, px, c);
         std::string val;
         if (waitingBind_ && sel) val = std::fmod(t, 0.8f) < 0.4f ? "PRESS A KEY..." : "               ";
-        else if (editing_ && sel) val = editBuf_ + (std::fmod(t, 0.8f) < 0.4f ? "_" : " ");
+        else if (editing_ && sel && editFresh_) {  // shown selected: typing replaces it
+            ui.rect(valueX - 2 * s, y + 2 * s, ui.textWidth(editBuf_, px) + 4 * s, lh - 6 * s, {0.85f, 0.85f, 0.85f, 1.0f});
+            ui.text(valueX, y + 3 * s, editBuf_, px, {0.05f, 0.25f, 0.6f, 1});
+            y += lh;
+            continue;
+        } else if (editing_ && sel) val = editBuf_ + (std::fmod(t, 0.8f) < 0.4f ? "_" : " ");
         else val = valueText(it);
         if (!val.empty()) ui.text(valueX, y + 3 * s, val, px, sel ? kWhite : Vec4{0.12f, 0.19f, 0.26f, 1});
         y += lh;

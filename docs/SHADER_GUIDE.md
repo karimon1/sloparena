@@ -104,5 +104,5 @@ tests/validate_shaders.sh glslangValidator     # or: ctest --test-dir build -R s
    uSrc;` and `out vec4 fragColor;`.
 2. In `PostFX::process` (`src/renderer/postfx.cpp`), add a stage: `Shader* s = sm.get("post/myfx");`,
    call `common(s)`, set your uniforms, then call `pass(s, *src, *dst); next();`.
-3. Add a setting to `PostSettings`, read it in `Renderer::applyConfig`, and expose it on the
-   SIGNAL EFFECTS page in `GameApp::effectsPage`.
+3. Add a setting to `PostSettings` and read it in `Renderer::applyConfig` (from an `fx_*` key in
+   `config/client.cfg`; the effects have no menu page since 1.7.0).

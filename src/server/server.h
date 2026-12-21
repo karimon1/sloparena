@@ -31,6 +31,8 @@ struct ServerConfig {
     std::string map = "sublevel9";
     int timeLimitSec = 600;
     int fragLimit = 30;
+    int mode = GM_DM;       // sv_mode dm | tdm | ctf
+    int captureLimit = 5;
     bool autoHop = true;
     int snapRate = 30;
     bool allowClientRestart = false;

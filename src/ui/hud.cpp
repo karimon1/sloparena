@@ -156,8 +156,49 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
     ui.text(W / 2, 12 * s, clock, 30 * s, d.timeLimited && d.timeLeftMs < 30000 && d.matchState == MatchState::Live ? kRed : kWhite,
             TXT_CENTER | TXT_CHROMA);
     ui.text(W / 2, 42 * s, phase, 11 * s, kAmber, TXT_CENTER);
-    // frag lead
-    if (d.scores && d.myId >= 0) {
+    if (d.mode != GM_DM) {
+        // team scores either side of the clock, flag state under them
+        const Vec4 tc[2] = {{0.95f, 0.25f, 0.18f, 1}, {0.3f, 0.6f, 1.0f, 1}};
+        static const char* flagWord[3] = {"FLAG AT BASE", "FLAG TAKEN", "FLAG DROPPED"};
+        for (int t = 0; t < 2; ++t) {
+            const float px = t == 0 ? W / 2 - 80 * s - 96 * s : W / 2 + 80 * s + 6 * s;
+            ui.rect(px, 10 * s, 90 * s, 46 * s, alpha(tc[t], t == d.myTeam ? 0.55f : 0.32f));
+            if (t == d.myTeam) ui.rectOutline(px, 10 * s, 90 * s, 46 * s, 2, kWhite);
+            ui.text(px + 45 * s, 12 * s, std::to_string(d.teamScore[t]), 30 * s, kWhite, TXT_CENTER | TXT_SHADOW);
+            ui.text(px + 45 * s, 42 * s, teamName(t), 11 * s, kWhite, TXT_CENTER);
+            if (d.mode == GM_CTF) {
+                const int fs = std::clamp(d.flagState[t], 0, 2);
+                const bool blink = fs != 0 && std::fmod(t * 0.5f + d.timeLeftMs / 1000.0f, 1.0f) < 0.5f;
+                ui.text(px + 45 * s, 60 * s, flagWord[fs], 11 * s, fs == 0 ? kDim : (blink ? kWhite : tc[t]), TXT_CENTER | TXT_SHADOW);
+            }
+        }
+        char buf[64];
+        if (d.mode == GM_CTF) snprintf(buf, sizeof(buf), "CAPTURES TO WIN %d", d.captureLimit);
+        else snprintf(buf, sizeof(buf), "TEAM FRAGS TO WIN %d", d.fragLimit);
+        ui.text(W / 2, 60 * s, buf, 12 * s, kDim, TXT_CENTER);
+        // markers over teammates and flags
+        for (const HudData::Marker& m : d.markers) {
+            const float x = m.x * W, y = m.y * H;
+            const Vec4 c = tc[m.team & 1];
+            if (m.flag) {
+                const float r = 7 * s;
+                for (int i = 0; i < (int)r; ++i) ui.rect(x - i, y - r + i, 2 * i + 1, 1, alpha(c, 0.9f));
+                for (int i = 0; i < (int)r; ++i) ui.rect(x - (r - i), y + i, 2 * (r - i) + 1, 1, alpha(c, 0.9f));
+                char db[48];
+                snprintf(db, sizeof(db), "%s%s%dM", m.label.c_str(), m.label.empty() ? "" : " ", (int)(m.dist / 40.0f));
+                ui.text(x, y + r + 2 * s, db, 11 * s, kWhite, TXT_CENTER | TXT_SHADOW);
+            } else {
+                ui.rect(x - 4 * s, y - 4 * s, 8 * s, 8 * s, alpha(c, 0.85f));
+                if (m.dist < 1400.0f) ui.text(x, y - 18 * s, m.label, 11 * s, alpha(kWhite, 0.85f), TXT_CENTER | TXT_SHADOW);
+            }
+        }
+        if (d.carryingFlag && d.alive) {
+            const std::string msg = "YOU HAVE THE FLAG  //  TAKE IT TO YOUR OWN FLAG";
+            const float mw = ui.textWidth(msg, 15 * s);
+            ui.rect(W / 2 - mw / 2 - 10 * s, H - 150 * s, mw + 20 * s, 24 * s, alpha(tc[1 - (d.myTeam & 1)], std::fmod(t, 0.8f) < 0.4f ? 0.7f : 0.45f));
+            ui.text(W / 2, H - 146 * s, msg, 15 * s, kWhite, TXT_CENTER | TXT_SHADOW);
+        }
+    } else if (d.scores && d.myId >= 0) {  // frag lead
         int mine = 0, best = -9999;
         for (const ScoreEntry& e : d.scores->entries) {
             if (e.id == d.myId) mine = e.frags;
@@ -338,10 +379,15 @@ void drawScoreboard(UIDraw& ui, const HudData& d, float t, bool intermission) {
     float s = std::clamp(H / 720.0f, 0.75f, 2.0f);
     float w = 640 * s, x = W / 2 - w / 2, y = H * 0.18f;
     std::vector<ScoreEntry> rows = d.scores->entries;
-    std::sort(rows.begin(), rows.end(), [](const ScoreEntry& a, const ScoreEntry& b) {
+    const bool teams = d.mode != GM_DM;
+    // team modes: the leading team first, each team by captures and frags
+    const int lead = d.teamScore[1] > d.teamScore[0] ? 1 : 0;
+    std::sort(rows.begin(), rows.end(), [&](const ScoreEntry& a, const ScoreEntry& b) {
+        if (teams && a.team != b.team) return (a.team == lead) > (b.team == lead);
+        if (a.captures != b.captures) return a.captures > b.captures;
         return a.frags != b.frags ? a.frags > b.frags : a.deaths < b.deaths;
     });
-    float h = (90 + rows.size() * 26) * s;
+    float h = (90 + rows.size() * 26 + (teams ? 2 * 30 : 0)) * s;
     ui.rect(x, y, w, h, {0.01f, 0.02f, 0.015f, 0.85f});
     ui.rectOutline(x, y, w, h, 2, {0.4f, 0.9f, 0.4f, 0.6f});
     ui.rect(x, y, w, 34 * s, {0.5f, 0.06f, 0.05f, 0.9f});
@@ -350,25 +396,38 @@ void drawScoreboard(UIDraw& ui, const HudData& d, float t, bool intermission) {
     ui.text(x + w - 12 * s, y + 10 * s, d.serverName, 12 * s, kWhite, TXT_RIGHT);
     float ry = y + 44 * s;
     ui.text(x + 16 * s, ry, "#   SUBJECT", 12 * s, kDim);
+    if (d.mode == GM_CTF) ui.text(x + w * 0.44f, ry, "CAPS", 12 * s, kDim);
     ui.text(x + w * 0.55f, ry, "FRAGS", 12 * s, kDim);
     ui.text(x + w * 0.68f, ry, "DEATHS", 12 * s, kDim);
     ui.text(x + w * 0.82f, ry, "LATENCY", 12 * s, kDim);
     ry += 20 * s;
-    int rank = 1;
+    int rank = 1, header = -1;
     for (const ScoreEntry& e : rows) {
+        if (teams && e.team != header) {
+            header = e.team;
+            rank = 1;
+            const Vec4 tcol = e.team == 1 ? Vec4{0.15f, 0.3f, 0.6f, 0.85f} : Vec4{0.55f, 0.1f, 0.08f, 0.85f};
+            ui.rect(x + 4 * s, ry - 2 * s, w - 8 * s, 24 * s, tcol);
+            ui.text(x + 16 * s, ry + 1 * s, std::string(teamName(e.team)) + " TEAM", 16 * s, kWhite, TXT_ITALIC);
+            ui.text(x + w - 16 * s, ry + 1 * s, std::to_string(d.teamScore[e.team & 1]), 16 * s, kWhite, TXT_RIGHT);
+            ry += 30 * s;
+        }
         bool me = e.id == d.myId;
         if (me) ui.rect(x + 4 * s, ry - 2 * s, w - 8 * s, 22 * s, {0.2f, 0.4f, 0.15f, 0.5f});
         Vec4 c = me ? kGreen : kWhite;
         char buf[64];
         snprintf(buf, sizeof(buf), "%02d  %s%s", rank++, e.name.c_str(), e.bot ? "  [MACHINE]" : "");
         ui.text(x + 16 * s, ry, buf, 15 * s, c);
+        if (d.mode == GM_CTF) ui.text(x + w * 0.44f, ry, std::to_string(e.captures), 15 * s, c);
         ui.text(x + w * 0.55f, ry, std::to_string(e.frags), 15 * s, c);
         ui.text(x + w * 0.68f, ry, std::to_string(e.deaths), 15 * s, c);
         ui.text(x + w * 0.82f, ry, e.bot ? "--" : std::to_string(e.ping) + "MS", 15 * s, c);
         ry += 26 * s;
     }
     if (intermission && !rows.empty()) {
-        ui.text(W / 2, y + h + 14 * s, "WINNER: " + rows[0].name, 30 * s, kAmber, TXT_CENTER | TXT_CHROMA | TXT_ITALIC);
+        std::string win = "WINNER: " + rows[0].name;
+        if (teams) win = d.teamScore[0] == d.teamScore[1] ? "DRAW" : std::string("WINNER: ") + teamName(lead) + " TEAM";
+        ui.text(W / 2, y + h + 14 * s, win, 30 * s, kAmber, TXT_CENTER | TXT_CHROMA | TXT_ITALIC);
         ui.text(W / 2, y + h + 52 * s, "NEXT PROGRAM BEGINS SHORTLY. DO NOT ADJUST YOUR SET.", 13 * s, kDim, TXT_CENTER);
     }
     (void)t;

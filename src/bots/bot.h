@@ -17,6 +17,8 @@ public:
     int playerId() const { return id_; }
     int skill() const { return skill_; }
     void setTarget() { still_ = true; }  // test room: stands still and never fights
+    int goalNode() const { return goalNode_; }
+    bool goingForFlag() const { return hasFinal_; }
     UserCmd think(const GameWorld& world, const NavGraph& nav);
 
 private:
@@ -43,6 +45,10 @@ private:
     std::vector<int> path_;
     size_t pathIdx_ = 0;
     int goalNode_ = -1;
+    bool hasFinal_ = false;
+    bool movingGoal_ = false;
+    uint32_t flagSig_ = 0;     // flag states and carriers last seen; a change means new goals  // heading for a flag that moves (a carrier): look again often  // after the last node, walk onto this spot (a flag)
+    Vec3 final_;
     uint32_t goalSetMs_ = 0;
     uint32_t lastProgressMs_ = 0;
     float bestGoalDist_ = 1e9f;

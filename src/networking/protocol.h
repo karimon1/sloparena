@@ -57,6 +57,8 @@ struct WelcomeMsg {
     std::string mapFile;
     uint16_t timeLimitSec = 0;
     uint16_t fragLimit = 0;
+    uint8_t mode = GM_DM;
+    uint16_t captureLimit = 0;
     bool autoHop = true;
     bool allowRestart = false;
     bool restored = false;  // reconnect restored previous score
@@ -70,6 +72,14 @@ enum NetPlayerFlags : uint8_t {
     NPF_FIRING = 1 << 3,
     NPF_PROTECTED = 1 << 4,
     NPF_BOT = 1 << 5,
+    NPF_TEAM_BLUE = 1 << 6,
+    NPF_HAS_FLAG = 1 << 7,
+};
+
+struct NetFlag {
+    FlagState state = FlagState::Home;
+    uint8_t carrier = 255;
+    Vec3 pos;
 };
 
 struct NetPlayer {
@@ -112,6 +122,8 @@ struct SnapshotMsg {
     std::vector<NetPlayer> players;   // all active players including self
     std::vector<NetProjectile> projectiles;
     uint64_t itemMask = 0;            // bit i = item i available
+    int16_t teamScore[2] = {0, 0};    // team modes
+    NetFlag flags[2];                 // capture the flag
 };
 
 struct ScoreEntry {
@@ -120,6 +132,8 @@ struct ScoreEntry {
     int16_t frags = 0, deaths = 0;
     uint16_t ping = 0;
     bool bot = false;
+    uint8_t team = 0;
+    int16_t captures = 0;
 };
 
 struct ScoresMsg {

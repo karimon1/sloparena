@@ -326,15 +326,15 @@ void buildUpperArm(MeshBuilder& m) {
 }
 
 // Rounded limb segment from a (radius ra) to b (radius rb).
-void capsule(MeshBuilder& m, const Vec3& a, const Vec3& b, float ra, float rb, int seg = 12) {
+void capsule(MeshBuilder& m, const Vec3& a, const Vec3& b, float ra, float rb, int seg = 12, int rings = 6) {
     const Vec3 d = b - a;
     const float len = length(d);
     if (len < 1e-4f) return;
     const Vec3 side = std::fabs(d.z) < 0.9f * len ? Vec3{0, 0, 1} : Vec3{1, 0, 0};
     m.setTransform(limbTransform(b, a, cross(d, side)));
     m.cylinder({0, -len, 0}, ra, len, seg, false, rb);
-    m.sphere({0, -len, 0}, ra, 6, seg);
-    m.sphere({0, 0, 0}, rb, 6, seg);
+    m.sphere({0, -len, 0}, ra, rings, seg);
+    m.sphere({0, 0, 0}, rb, rings, seg);
     m.setTransform(Mat4::identity());
 }
 
@@ -349,7 +349,9 @@ const HandPose kOpenHand{{12, 22, 16}, {{-0.9f, -10.6f, -1.95f}, {-1.3f, -11.5f,
 constexpr Vec3 kGrenadeInHand{-1.95f, -11.35f, -0.1f};
 
 // Sleeve, cuff and a right hand: palm toward -x, fingers toward -y, thumb on the -z side.
-void buildArm(MeshBuilder& m, const HandPose& pose) {
+// `low`: the same hand with far fewer triangles, for other players seen from a distance.
+void buildArm(MeshBuilder& m, const HandPose& pose, bool low = false) {
+    const int seg = low ? 6 : 12, rings = low ? 3 : 6;
     m.setColor(kSuit);
     m.cylinder({0, -8.0f, 0}, 1.8f, 8.0f, 16, true, 2.1f);
     m.setColor(kShirt);
@@ -358,21 +360,23 @@ void buildArm(MeshBuilder& m, const HandPose& pose) {
     m.setColor(skin);
     m.cylinder({0.05f, -9.7f, -0.05f}, 1.2f, 1.1f, 16, false, 1.3f);  // wrist
     m.bevelBox({-0.6f, -11.75f, -1.6f}, {0.75f, -9.3f, 1.5f}, 0.55f);  // palm
-    m.sphere({-0.55f, -10.0f, -1.2f}, 0.75f, 6, 12);                    // ball of the thumb
+    m.sphere({-0.55f, -10.0f, -1.2f}, 0.75f, rings, seg);                // ball of the thumb
     const float zs[4] = {-1.12f, -0.37f, 0.38f, 1.1f};
     const float lens[4][3] = {{1.45f, 0.95f, 0.75f}, {1.6f, 1.05f, 0.8f}, {1.5f, 1.0f, 0.75f}, {1.15f, 0.8f, 0.62f}};
     const float rad[4] = {0.37f, 0.38f, 0.36f, 0.31f};
     for (int f = 0; f < 4; ++f) {
         Vec3 p{0.08f, f == 3 ? -11.35f : -11.55f, zs[f]};
-        m.setColor(knuckle);
-        m.sphere(p, rad[f] * 1.08f, 6, 12);
-        m.setColor(skin);
+        if (!low) {
+            m.setColor(knuckle);
+            m.sphere(p, rad[f] * 1.08f, rings, seg);
+            m.setColor(skin);
+        }
         float r = rad[f];
         for (int k = 0; k < 3; ++k) {
             const float t = pose.curl[k] * kDeg2Rad;
             Vec3 q = p + Vec3{-std::sin(t), -std::cos(t), 0} * lens[f][k];
-            capsule(m, p, q, r, r * 0.9f);
-            if (k == 2) {  // nail on the back of the tip
+            capsule(m, p, q, r, r * 0.9f, seg, rings);
+            if (k == 2 && !low) {  // nail on the back of the tip
                 m.setColor({0.86f, 0.68f, 0.6f});
                 m.sphere(q + Vec3{std::cos(t), -std::sin(t), 0} * (r * 0.45f), r * 0.55f, 4, 8);
                 m.setColor(skin);
@@ -384,7 +388,7 @@ void buildArm(MeshBuilder& m, const HandPose& pose) {
     Vec3 p{-0.3f, -9.75f, -1.45f};
     float r = 0.44f;
     for (const Vec3& q : pose.thumb) {
-        capsule(m, p, q, r, r * 0.9f);
+        capsule(m, p, q, r, r * 0.9f, seg, rings);
         p = q;
         r *= 0.9f;
     }
@@ -520,6 +524,44 @@ void ModelLibrary::build() {
     m.cylinder({0, 1.35f, 0}, 1.15f, 0.2f, 20);                // marking
     m.smooth(40);
     models_[MDL_GRENADE].upload(m);
+    // team armband: glows in the color the instance gives it
+    m = MeshBuilder{};
+    m.setColor({1, 1, 1}, 0.5f);
+    m.cylinder({0, -rig::kUpperArm * 0.5f, 0}, 2.95f, rig::kUpperArm * 0.28f, 16);
+    models_[MDL_ARMBAND].upload(m);
+    // flag: pole, waving cloth, and the pad it stands on at home
+    m = MeshBuilder{};
+    m.setColor({0.22f, 0.22f, 0.24f});
+    m.cylinder({0, 0, 0}, 0.6f, 66, 12);
+    m.sphere({0, 66.5f, 0}, 1.1f, 6, 12);
+    m.smooth(50);
+    models_[MDL_FLAG_POLE].upload(m);
+    m = MeshBuilder{};
+    m.setColor({1, 1, 1}, 0.5f);
+    {
+        const int nx = 10, ny = 4;
+        auto at = [](int i, int j) {
+            float x = 0.6f + 23.0f * i / nx, y = 47.0f + 17.0f * j / ny;
+            return Vec3{x, y - x * 0.06f, std::sin(x * 0.32f) * (x * 0.09f)};
+        };
+        for (int i = 0; i < nx; ++i)
+            for (int j = 0; j < ny; ++j) {
+                Vec3 a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1);
+                m.quad(a, b, c, d);
+                m.quad(d, c, b, a);
+            }
+    }
+    models_[MDL_FLAG_CLOTH].upload(m);
+    m = MeshBuilder{};
+    m.setColor({0.2f, 0.2f, 0.22f});
+    m.cylinder({0, 0, 0}, 16.0f, 1.2f, 32, true, 14.5f);
+    m.setColor({1, 1, 1}, 0.5f);
+    m.cylinder({0, 1.2f, 0}, 13.0f, 0.25f, 32, true, 12.0f);
+    models_[MDL_FLAG_BASE].upload(m);
+    m = MeshBuilder{};
+    buildArm(m, kGripHand, true);
+    m.smooth(50);
+    models_[MDL_FOREARM_LOW].upload(m);
     for (auto [id, pose] : {std::pair<ModelId, const HandPose*>{MDL_FOREARM_GRENADE, &kGrenadeHand}, {MDL_FOREARM_OPEN, &kOpenHand}}) {
         m = MeshBuilder{};
         buildArm(m, *pose);

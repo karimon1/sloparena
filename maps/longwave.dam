@@ -5,7 +5,7 @@
 #  SERVICE TUNNEL along the north side loops back to the lobby. ~5000 x 2400 units.
 
 name "LONGWAVE // TRANSMISSION LINE"
-ambient 0.07 0.08 0.07
+ambient 0.17 0.18 0.16
 fog 0.04 0.05 0.045 0.00055
 sky 0.6 0.7 0.35
 
@@ -42,6 +42,12 @@ box -1940 508 -40  -1860 512 40  lightpanel
 light -2480 470 0  0.85 0.95 0.6  720  steady
 box -2520 508 -40  -2440 512 40  lightpanel
 light -2480 150 0  1 0.8 0.45  300  pulse
+light -2470 168 -300  1 0.85 0.6  420  steady
+box -2510 172 -340  -2430 176 -260  lightpanel
+light -2470 168 300  1 0.85 0.6  420  steady
+box -2510 172 260  -2430 176 340  lightpanel
+light -1840 300 380  0.85 0.95 0.6  520  steady
+light -1840 300 -380  0.85 0.95 0.6  520  steady
 
 # ------------------------------------------------ ARCHIVE STACKS
 box -1760 -32 -448  -800 0 448  concrete/carpet
@@ -85,6 +91,18 @@ light -920 210 -250  0.95 1 0.65  380  steady
 box -960 220 -290  -880 224 -210  lightpanel
 light -920 210 250  0.95 1 0.65  380  buzz
 box -960 220 210  -880 224 290  lightpanel
+light -1400 210 380  0.95 1 0.7  360  steady
+box -1440 220 340  -1360 224 420  lightpanel
+light -1180 210 -200  0.95 1 0.7  360  steady
+box -1220 220 -240  -1140 224 -160  lightpanel
+light -1650 210 0  0.95 1 0.7  360  steady
+box -1690 220 -40  -1610 224 40  lightpanel
+light -1640 210 -400  0.95 1 0.7  360  steady
+box -1680 220 -440  -1600 224 -360  lightpanel
+light -880 210 -420  0.95 1 0.7  360  steady
+box -920 220 -460  -840 224 -380  lightpanel
+light -880 210 420  0.95 1 0.7  360  steady
+box -920 220 380  -840 224 460  lightpanel
 
 # ------------------------------------------------ ANTENNA YARD
 box -768 832 -1024  1152 864 1024  sky
@@ -157,13 +175,17 @@ box 620 0 640  684 48 704  woodpanel/hazard
 box 416 0 512  480 4 576  padmat
 pad 416 0 512  480 24 576  0 599 293
 box -568 0 -888  -552 384 -872  rust
-light -560 380 -880  1 0.95 0.7  900  steady
+box -584 384 -904  -536 392 -856  lightpanel
+light -560 410 -880  1 0.95 0.7  900  steady
 box -568 0 872  -552 384 888  rust
-light -560 380 880  1 0.95 0.7  900  steady
+box -584 384 856  -536 392 904  lightpanel
+light -560 410 880  1 0.95 0.7  900  steady
 box 952 0 -888  968 384 -872  rust
-light 960 380 -880  1 0.95 0.7  900  steady
+box 936 384 -904  984 392 -856  lightpanel
+light 960 410 -880  1 0.95 0.7  900  steady
 box 952 0 872  968 384 888  rust
-light 960 380 880  1 0.95 0.7  900  steady
+box 936 384 856  984 392 904  lightpanel
+light 960 410 880  1 0.95 0.7  900  steady
 light 200 760 0  0.55 0.65 0.35  1500  steady
 light -400 320 -300  0.85 0.9 0.6  850  steady
 light -400 320 400  0.85 0.9 0.6  850  steady
@@ -171,6 +193,12 @@ light 700 320 -400  0.85 0.9 0.6  850  steady
 light 700 320 350  0.85 0.9 0.6  850  steady
 light 200 320 900  0.85 0.9 0.6  850  steady
 light 200 320 -900  0.85 0.9 0.6  850  steady
+light -600 260 -900  0.9 0.9 0.7  600  steady
+light -600 260 950  0.9 0.9 0.7  600  steady
+light 1050 260 -900  0.9 0.9 0.7  600  steady
+light 1050 260 900  0.9 0.9 0.7  600  steady
+light 1050 260 -300  0.9 0.9 0.7  600  steady
+light 1050 260 300  0.9 0.9 0.7  600  steady
 light 224 -8 -400  0.35 1 0.2  380  pulse
 light 224 -8 400  0.35 1 0.2  380  pulse
 
@@ -232,6 +260,28 @@ box 2210 636 -40  2290 640 40  lightpanel
 light 1650 600 0  0.6 0.75 1  900  pulse
 box 1610 636 -40  1690 640 40  lightpanel
 light 1760 140 0  1 0.35 0.7  360  pulse
+light 1280 196 -704  0.75 0.85 1  480  steady
+box 1240 204 -744  1320 208 -664  lightpanel
+light 1280 196 704  0.75 0.85 1  480  steady
+box 1240 204 664  1320 208 744  lightpanel
+light 1600 196 -704  0.75 0.85 1  480  steady
+box 1560 204 -744  1640 208 -664  lightpanel
+light 1600 196 704  0.75 0.85 1  480  steady
+box 1560 204 664  1640 208 744  lightpanel
+light 1920 196 -704  0.75 0.85 1  480  steady
+box 1880 204 -744  1960 208 -664  lightpanel
+light 1920 196 704  0.75 0.85 1  480  steady
+box 1880 204 664  1960 208 744  lightpanel
+light 2272 196 -450  0.75 0.85 1  480  steady
+box 2232 204 -490  2312 208 -410  lightpanel
+light 2272 196 0  0.75 0.85 1  480  steady
+box 2232 204 -40  2312 208 40  lightpanel
+light 2272 196 450  0.75 0.85 1  480  steady
+box 2232 204 410  2312 208 490  lightpanel
+light 1320 420 -250  0.7 0.8 1  700  steady
+light 1320 420 250  0.7 0.8 1  700  steady
+light 2120 420 -330  0.7 0.8 1  700  steady
+light 2120 420 330  0.7 0.8 1  700  steady
 
 # ------------------------------------------------ CONNECTOR WEST
 box -1952 -32 480  -1824 0 1056  concrete/grate
@@ -240,6 +290,10 @@ box -1984 -32 480  -1952 192 1056  tile_green
 box -1824 -32 480  -1792 192 1056  tile_green
 light -1888 150 768  0.8 1 0.6  320  flicker
 box -1928 156 728  -1848 160 808  lightpanel
+light -1888 150 560  0.8 1 0.6  300  steady
+box -1928 156 520  -1848 160 600  lightpanel
+light -1888 150 980  0.8 1 0.6  300  steady
+box -1928 156 940  -1848 160 1020  lightpanel
 
 # ------------------------------------------------ CONNECTOR EAST
 box 1600 -32 800  1728 0 1056  concrete/grate
@@ -273,44 +327,70 @@ box 0 0 1088  32 192 1184  hazard/tile_green
 box 400 0 1184  432 192 1280  hazard/tile_green
 box 800 0 1088  832 192 1184  hazard/tile_green
 box 1200 0 1184  1232 192 1280  hazard/tile_green
-light -1800 180 1184  0.75 1 0.55  340  steady
+light -1800 180 1184  0.75 1 0.55  420  steady
 box -1840 188 1144  -1760 192 1224  lightpanel
-light -1440 180 1184  0.75 1 0.55  340  flicker
+light -1440 180 1184  0.75 1 0.55  420  flicker
 box -1480 188 1144  -1400 192 1224  lightpanel
-light -1080 180 1184  0.75 1 0.55  340  buzz
+light -1080 180 1184  0.75 1 0.55  420  buzz
 box -1120 188 1144  -1040 192 1224  lightpanel
-light -720 180 1184  0.75 1 0.55  340  steady
+light -720 180 1184  0.75 1 0.55  420  steady
 box -760 188 1144  -680 192 1224  lightpanel
-light -360 180 1184  0.75 1 0.55  340  flicker
+light -360 180 1184  0.75 1 0.55  420  flicker
 box -400 188 1144  -320 192 1224  lightpanel
-light 0 180 1184  0.75 1 0.55  340  buzz
+light 0 180 1184  0.75 1 0.55  420  buzz
 box -40 188 1144  40 192 1224  lightpanel
-light 360 180 1184  0.75 1 0.55  340  steady
+light 360 180 1184  0.75 1 0.55  420  steady
 box 320 188 1144  400 192 1224  lightpanel
-light 720 180 1184  0.75 1 0.55  340  flicker
+light 720 180 1184  0.75 1 0.55  420  flicker
 box 680 188 1144  760 192 1224  lightpanel
-light 1080 180 1184  0.75 1 0.55  340  buzz
+light 1080 180 1184  0.75 1 0.55  420  buzz
 box 1040 188 1144  1120 192 1224  lightpanel
-light 1440 180 1184  0.75 1 0.55  340  steady
+light 1440 180 1184  0.75 1 0.55  420  steady
 box 1400 188 1144  1480 192 1224  lightpanel
+light -1900 180 1184  0.8 1 0.6  330  steady
+box -1940 188 1144  -1860 192 1224  lightpanel
+light -1400 180 1184  0.8 1 0.6  330  steady
+box -1440 188 1144  -1360 192 1224  lightpanel
+light -1000 180 1184  0.8 1 0.6  330  steady
+box -1040 188 1144  -960 192 1224  lightpanel
+light -600 180 1184  0.8 1 0.6  330  steady
+box -640 188 1144  -560 192 1224  lightpanel
+light -150 180 1184  0.8 1 0.6  330  steady
+box -190 188 1144  -110 192 1224  lightpanel
+light 500 180 1184  0.8 1 0.6  330  steady
+box 460 188 1144  540 192 1224  lightpanel
+light 950 180 1184  0.8 1 0.6  330  steady
+box 910 188 1144  990 192 1224  lightpanel
+light 1450 180 1184  0.8 1 0.6  330  steady
+box 1410 188 1144  1490 192 1224  lightpanel
+light 1700 180 1184  0.8 1 0.6  330  steady
+box 1660 188 1144  1740 192 1224  lightpanel
 
-# ------------------------------------------------ spawns (x y z yaw)
-spawn -2300 1 -300 0
-spawn -2300 1 300 0
-spawn -2480 193 0 0
-spawn -1660 1 -300 90
-spawn -1180 1 380 270
+# ------------------------------------------------ spawns (x y z yaw [team]); team modes: red lobby, blue hall
+spawn -2300 1 -300 0 red
+spawn -2300 1 300 0 red
+spawn -2480 193 0 0 red
+spawn -1660 1 -300 90 red
+spawn -1180 1 380 270 red
+spawn -1000 1 1184 0 red
+spawn -1950 1 -150 0 red
+spawn -1650 1 100 0 red
 spawn -900 1 -380 90
 spawn -600 1 0 0
-spawn 700 1 -700 90
 spawn 600 161 900 180
 spawn -400 161 -900 0
-spawn 850 1 500 180
-spawn 1350 1 -300 0
-spawn 2280 225 0 180
-spawn 1450 225 700 0
-spawn -1000 1 1184 0
-spawn 1000 1 1184 180
+spawn 700 1 -700 90 blue
+spawn 850 1 500 180 blue
+spawn 1350 1 -300 0 blue
+spawn 2280 225 0 180 blue
+spawn 1450 225 700 0 blue
+spawn 1000 1 1184 180 blue
+spawn 2150 1 -440 180 blue
+spawn 2150 1 440 180 blue
+
+# ------------------------------------------------ capture the flag bases
+flag red -1900 0 0
+flag blue 1400 0 0
 
 # ------------------------------------------------ items
 item health -2250 0 0

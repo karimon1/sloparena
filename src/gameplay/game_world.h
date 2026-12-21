@@ -29,10 +29,14 @@ enum class EventType : uint8_t {
     Jump,            // a=player, p0=pos
     Pain,            // a=player, b=attacker(255=world), c=damage, p0=pos, p1=where it came from
     MatchStart,
-    MatchEnd,        // a=winner
+    MatchEnd,        // a=best player, b=0 free for all, 1 red won, 2 blue won, 3 draw
     Countdown,       // a=seconds
     GrenadeThrow,    // a=player, p0=pos
     GrenadeBounce,   // a=owner, c=impact speed, p0=pos
+    FlagTaken,       // a=player, b=flag team, p0=pos
+    FlagDropped,     // a=player, b=flag team, p0=pos
+    FlagReturned,    // a=player (255 = by itself), b=flag team, p0=pos
+    FlagCaptured,    // a=player, b=flag team (the one brought home), p0=pos
 };
 
 enum ShotHit : uint8_t { SHOT_MISS = 0, SHOT_PLAYER = 1, SHOT_WORLD = 2 };
@@ -88,6 +92,8 @@ struct Player {
     bool firedThisTick = false;
 
     int frags = 0, deaths = 0;
+    int captures = 0;
+    uint8_t team = TEAM_RED;    // team modes only
     int ping = 0;
 
     std::deque<PosHistory> history;  // for lag compensation
@@ -114,10 +120,19 @@ struct ItemState {
 };
 
 struct MatchRules {
+    int mode = GM_DM;
     int timeLimitSec = 600;
-    int fragLimit = 30;
+    int fragLimit = 30;         // team frags in team deathmatch
+    int captureLimit = 5;       // capture the flag
     bool autoHop = true;
     bool sandbox = false;  // test room: always live, humans carry everything and never run dry
+};
+
+struct FlagInfo {
+    FlagState state = FlagState::Home;
+    int carrier = -1;
+    Vec3 pos;
+    int droppedMs = 0;
 };
 
 // Where a rocket leaves the launcher; at the eye when the muzzle would be inside a wall.
@@ -143,6 +158,12 @@ public:
     void restartMatch();
     void setRules(const MatchRules& r);
     const MatchRules& rules() const { return rules_; }
+    int mode() const { return rules_.mode; }
+    bool teamMode() const { return rules_.mode != GM_DM; }
+    int teamScore(int t) const { return teamScore_[t & 1]; }
+    const FlagInfo& flag(int t) const { return flags_[t & 1]; }
+    int teamSize(int t) const;
+    void setTeam(int id, int team);  // moves a player (respawning it when alive)
     MoveParams& moveParams() { return moveParams_; }
     const MoveParams& moveParams() const { return moveParams_; }
 
@@ -189,6 +210,12 @@ private:
     bool rewoundPosition(const Player& p, uint32_t timeMs, Vec3& outOrigin, bool& crouched) const;
     void emit(const GameEvent& e) { events_.push_back(e); }
     void setState(MatchState s);
+    void resetScores();
+    void endMatch(int bestPlayer);
+    void dropFlag(int id);
+    void returnFlag(int t, int by);
+    void updateFlags(int dtMs);
+    void balanceTeams();
 
     std::shared_ptr<MapData> map_;
     std::array<Player, kMaxPlayers> players_;
@@ -204,6 +231,8 @@ private:
     uint32_t tick_ = 0;
     uint16_t nextProjectileId_ = 1;
     bool scoreDirty_ = true;
+    int teamScore_[2] = {0, 0};
+    FlagInfo flags_[2];
     Rng rng_;
 };
 

@@ -11,7 +11,6 @@ namespace da {
 
 namespace {
 constexpr float kChunkSize = 512.0f;
-constexpr float kLightScale = 1.6f;
 
 using Poly = std::vector<Vec3>;
 
@@ -106,35 +105,7 @@ void setDynamicLightUniforms(Shader& s, const std::vector<DynamicLight>& dyn) {
 }
 
 void WorldRenderer::computeLight(const Vec3& p, const Vec3& n, Vec3& steady, Vec3& styled, Vec3& styleColor) const {
-    steady = map_->ambient;
-    styled = Vec3{};
-    styleColor = Vec3{};
-    float styledLum = 0;
-    bool probe = lengthSq(n) < 0.5f;  // probes have no normal: omnidirectional
-    for (const MapLight& l : map_->lights) {
-        Vec3 d = l.pos - p;
-        float dist = length(d);
-        if (dist >= l.radius || dist < 1e-3f) continue;
-        float ndl = probe ? 0.75f : (dot(n, d / dist) + 0.1f) / 1.1f;
-        if (ndl <= 0) continue;
-        // smooth window falloff: bright pools under fixtures, hard dark edges between them
-        float x = dist / l.radius;
-        float att = 1.0f - x * x;
-        att = att * att;
-        Vec3 start = probe ? p : p + n * 1.5f;
-        if (map_->collision.traceRay(start, l.pos, MASK_SHOT).fraction < 0.97f) continue;  // shadowed
-        Vec3 c = l.color * (ndl * att * kLightScale);
-        if (l.style == LightStyle::Steady) {
-            steady += c;
-        } else {
-            float lum = c.x * 0.3f + c.y * 0.59f + c.z * 0.11f;
-            int ch = (int)l.style - 1;
-            styled[ch] += lum;
-            styleColor += c;
-            styledLum += lum;
-        }
-    }
-    if (styledLum > 0) styleColor = styleColor / styledLum;
+    computeMapLight(*map_, p, n, steady, styled, styleColor);
 }
 
 bool WorldRenderer::build(std::shared_ptr<MapData> map, float subdivision) {
