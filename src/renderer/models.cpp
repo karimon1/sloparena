@@ -325,21 +325,72 @@ void buildUpperArm(MeshBuilder& m) {
     m.sphere({0, -rig::kUpperArm, 0}, 2.15f, 8, 16);  // elbow
 }
 
-void buildForearm(MeshBuilder& m) {
+// Rounded limb segment from a (radius ra) to b (radius rb).
+void capsule(MeshBuilder& m, const Vec3& a, const Vec3& b, float ra, float rb, int seg = 12) {
+    const Vec3 d = b - a;
+    const float len = length(d);
+    if (len < 1e-4f) return;
+    const Vec3 side = std::fabs(d.z) < 0.9f * len ? Vec3{0, 0, 1} : Vec3{1, 0, 0};
+    m.setTransform(limbTransform(b, a, cross(d, side)));
+    m.cylinder({0, -len, 0}, ra, len, seg, false, rb);
+    m.sphere({0, -len, 0}, ra, 6, seg);
+    m.sphere({0, 0, 0}, rb, 6, seg);
+    m.setTransform(Mat4::identity());
+}
+
+// How a hand closes: finger joint angles (degrees, toward the palm) and the thumb's three points.
+struct HandPose {
+    float curl[3];
+    Vec3 thumb[3];
+};
+const HandPose kGripHand{{40, 100, 150}, {{-1.2f, -10.6f, -1.85f}, {-2.0f, -11.3f, -1.65f}, {-2.45f, -11.85f, -1.0f}}};
+const HandPose kGrenadeHand{{20, 72, 108}, {{-1.3f, -10.3f, -1.75f}, {-2.2f, -10.55f, -1.75f}, {-2.85f, -10.6f, -1.45f}}};
+const HandPose kOpenHand{{12, 22, 16}, {{-0.9f, -10.6f, -1.95f}, {-1.3f, -11.5f, -2.15f}, {-1.55f, -12.2f, -2.25f}}};
+constexpr Vec3 kGrenadeInHand{-1.95f, -11.35f, -0.1f};
+
+// Sleeve, cuff and a right hand: palm toward -x, fingers toward -y, thumb on the -z side.
+void buildArm(MeshBuilder& m, const HandPose& pose) {
     m.setColor(kSuit);
     m.cylinder({0, -8.0f, 0}, 1.8f, 8.0f, 16, true, 2.1f);
     m.setColor(kShirt);
     m.cylinder({0, -8.7f, 0}, 1.55f, 0.8f, 16);
-    m.setColor(kSkin);
-    // a closed hand: palm, four fingers folded at the knuckles, thumb across
-    m.bevelBox({-1.0f, -10.9f, -1.5f}, {0.95f, -8.5f, 1.5f}, 0.45f);
-    for (int i = 0; i < 4; ++i) {
-        float z = -1.5f + i * 0.76f, shorter = (i == 0 || i == 3) ? 0.2f : 0.0f;
-        m.bevelBox({-0.4f, -12.0f + shorter, z}, {0.85f, -10.6f, z + 0.7f}, 0.24f);
-        m.bevelBox({-1.75f, -12.1f + shorter, z + 0.02f}, {-0.2f, -11.1f + shorter, z + 0.68f}, 0.24f);
+    const Vec3 skin = kSkin, knuckle = kSkin * 0.92f;
+    m.setColor(skin);
+    m.cylinder({0.05f, -9.7f, -0.05f}, 1.2f, 1.1f, 16, false, 1.3f);  // wrist
+    m.bevelBox({-0.6f, -11.75f, -1.6f}, {0.75f, -9.3f, 1.5f}, 0.55f);  // palm
+    m.sphere({-0.55f, -10.0f, -1.2f}, 0.75f, 6, 12);                    // ball of the thumb
+    const float zs[4] = {-1.12f, -0.37f, 0.38f, 1.1f};
+    const float lens[4][3] = {{1.45f, 0.95f, 0.75f}, {1.6f, 1.05f, 0.8f}, {1.5f, 1.0f, 0.75f}, {1.15f, 0.8f, 0.62f}};
+    const float rad[4] = {0.37f, 0.38f, 0.36f, 0.31f};
+    for (int f = 0; f < 4; ++f) {
+        Vec3 p{0.08f, f == 3 ? -11.35f : -11.55f, zs[f]};
+        m.setColor(knuckle);
+        m.sphere(p, rad[f] * 1.08f, 6, 12);
+        m.setColor(skin);
+        float r = rad[f];
+        for (int k = 0; k < 3; ++k) {
+            const float t = pose.curl[k] * kDeg2Rad;
+            Vec3 q = p + Vec3{-std::sin(t), -std::cos(t), 0} * lens[f][k];
+            capsule(m, p, q, r, r * 0.9f);
+            if (k == 2) {  // nail on the back of the tip
+                m.setColor({0.86f, 0.68f, 0.6f});
+                m.sphere(q + Vec3{std::cos(t), -std::sin(t), 0} * (r * 0.45f), r * 0.55f, 4, 8);
+                m.setColor(skin);
+            }
+            p = q;
+            r *= 0.9f;
+        }
     }
-    m.bevelBox({-1.2f, -11.4f, -2.15f}, {0.4f, -9.2f, -1.4f}, 0.28f);
+    Vec3 p{-0.3f, -9.75f, -1.45f};
+    float r = 0.44f;
+    for (const Vec3& q : pose.thumb) {
+        capsule(m, p, q, r, r * 0.9f);
+        p = q;
+        r *= 0.9f;
+    }
 }
+
+void buildForearm(MeshBuilder& m) { buildArm(m, kGripHand); }
 }  // namespace
 
 ModelId ModelLibrary::itemModel(int item) {
@@ -469,6 +520,12 @@ void ModelLibrary::build() {
     m.cylinder({0, 1.35f, 0}, 1.15f, 0.2f, 20);                // marking
     m.smooth(40);
     models_[MDL_GRENADE].upload(m);
+    for (auto [id, pose] : {std::pair<ModelId, const HandPose*>{MDL_FOREARM_GRENADE, &kGrenadeHand}, {MDL_FOREARM_OPEN, &kOpenHand}}) {
+        m = MeshBuilder{};
+        buildArm(m, *pose);
+        m.smooth(50);
+        models_[id].upload(m);
+    }
     LOGI("model library built");
 }
 
@@ -499,4 +556,8 @@ void ModelLibrary::destroy() {
     props_.clear();
 }
 
+}  // namespace da
+
+namespace da {
+Vec3 ModelLibrary::grenadeInHand() { return kGrenadeInHand; }
 }  // namespace da

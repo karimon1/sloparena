@@ -63,6 +63,8 @@ enum ModelId {
     MDL_ITEM_AMMO,
     MDL_ROCKET,
     MDL_GRENADE,
+    MDL_FOREARM_GRENADE,  // fingers around a grenade
+    MDL_FOREARM_OPEN,     // just let go
     MDL_COUNT
 };
 
@@ -75,6 +77,7 @@ public:
     static ModelId weaponModel(int weapon) {
         return weapon == WP_GRENADE ? MDL_GRENADE : (ModelId)(MDL_WEAPON_NOISE + std::min(std::max(weapon, 0), WP_GRENADE - 1));
     }
+    static Vec3 grenadeInHand();  // center of the grenade in MDL_FOREARM_GRENADE space
     static ModelId magModel(int weapon) { return (ModelId)(MDL_MAG_NOISE + std::min(std::max(weapon, 0), WP_GRENADE - 1)); }
     static ModelId itemModel(int item);
 

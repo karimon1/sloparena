@@ -208,11 +208,13 @@ void Renderer::drawGrenadeHand(Shader& s, const SceneView& v, const Camera& c, c
     Vec3 elbow = hand + lerp(lerp(Vec3{-7.0f, -7.5f, 2.5f}, Vec3{-3.0f, -10.0f, 2.5f}, t.raise), Vec3{-9.5f, -4.5f, 2.5f}, swing);
     Vec3 fwd = c.forward(), right = normalize(cross(fwd, Vec3{0, 1, 0})), up = cross(right, fwd);
     auto world = [&](const Vec3& p) { return c.pos + fwd * p.x + up * p.y + right * p.z; };
-    Mat4 arm = limbTransform(world(elbow), world(hand), fwd * -1.0f + right * -0.4f);
-    drawModel(s, models.get(MDL_FOREARM), arm, light, {1, 1, 1}, 0, 0, 0);
+    // the palm turns in toward the screen center, so the grenade shows between thumb and fingers
+    Mat4 arm = limbTransform(world(elbow), world(hand), right * 0.75f + fwd * 0.35f - up * 0.25f);
     const bool next = v.vm.throwMs > kThrowReleaseMs + 120.0f;  // reaching for another one, out of view
-    if (v.vm.grenades > 0 && (v.vm.throwMs < kThrowReleaseMs || next))
-        drawModel(s, models.get(MDL_GRENADE), arm * Mat4::translate({0.8f, -12.9f, 0}) * Mat4::rotateX(180), light, {1, 1, 1}, 0, 0, 0);
+    const bool holding = v.vm.grenades > 0 && (v.vm.throwMs < kThrowReleaseMs || next);
+    drawModel(s, models.get(holding ? MDL_FOREARM_GRENADE : MDL_FOREARM_OPEN), arm, light, {1, 1, 1}, 0, 0, 0);
+    if (holding)
+        drawModel(s, models.get(MDL_GRENADE), arm * Mat4::translate(ModelLibrary::grenadeInHand()) * Mat4::rotateZ(-70) * Mat4::scale({0.82f, 0.82f, 0.82f}), light, {1, 1, 1}, 0, 0, 0);
 }
 
 void Renderer::drawViewModel(const SceneView& v) {
