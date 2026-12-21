@@ -64,6 +64,18 @@ void buildWeapon(int w, MeshBuilder& m) {
             m.cylinderX({14, 1, 0}, 4.6f, 3, 16, 6.5f);  // flared muzzle "dish"
             m.setColor({1.0f, 0.4f, 0.1f}, 0.5f);
             m.cylinderX({4, 1, 0}, 4.3f, 1.2f, 16);       // glowing band
+            // optical sight on a bracket at the left of the tube
+            m.setColor(kGunDark);
+            block(m, {-4.5f, 3.2f, -2.6f}, {-3.0f, 6.6f, -1.2f});
+            block(m, {1.0f, 3.2f, -2.6f}, {2.5f, 6.6f, -1.2f});
+            block(m, {-5.0f, 6.4f, -4.6f}, {3.0f, 6.9f, -2.6f});
+            m.setColor({0.09f, 0.09f, 0.1f});
+            m.cylinderX({kLauncherEyepiece.x, kLauncherEyepiece.y, kLauncherEyepiece.z}, 1.4f, 2.5f, 20, 1.0f);
+            m.cylinderX({kLauncherEyepiece.x + 2.5f, kLauncherEyepiece.y, kLauncherEyepiece.z}, 1.0f, 7.5f, 20);
+            m.cylinderX({kLauncherEyepiece.x + 10.0f, kLauncherEyepiece.y, kLauncherEyepiece.z}, 1.0f, 2.0f, 20, 1.5f);
+            m.cylinderX({kLauncherEyepiece.x + 12.0f, kLauncherEyepiece.y, kLauncherEyepiece.z}, 1.5f, 1.5f, 20);
+            m.setColor({0.35f, 0.5f, 0.62f});
+            m.cylinderX({kLauncherEyepiece.x + 13.5f, kLauncherEyepiece.y, kLauncherEyepiece.z}, 1.3f, 0.05f, 20);
             break;
         case WP_SNIPER: {  // SIGNOFF: long bolt-action rifle with a telescopic sight
             m.setColor({0.24f, 0.27f, 0.22f});
@@ -106,8 +118,12 @@ void buildWeapon(int w, MeshBuilder& m) {
             m.cylinderX({18, 0.9f, 0}, 0.75f, 11, 16);
             m.cylinderX({29, 0.9f, 0}, 1.1f, 3, 16, 0.9f);    // brake
             m.cylinderX({17, 2.3f, 0}, 0.6f, 6, 16);
-            block(m, {24.5f, 1.2f, -0.3f}, {25.3f, 4.8f, 0.3f});  // front post
-            block(m, {7, 3.1f, -0.8f}, {8.4f, 4.2f, 0.8f});       // rear leaf
+            // iron sights: a post between two guard ears at the muzzle, a notched leaf on the cover
+            block(m, {24.4f, 1.2f, -0.9f}, {25.6f, 2.6f, 0.9f});
+            block(m, {24.75f, 2.4f, -0.2f}, {25.25f, kHardlineRear.y, 0.2f});
+            for (float z : {-1.0f, 0.65f}) block(m, {24.4f, 2.4f, z}, {25.6f, kHardlineRear.y + 0.35f, z + 0.35f});
+            block(m, {6.8f, 3.1f, -1.1f}, {8.4f, 3.9f, 1.1f});
+            for (float z : {-1.1f, 0.32f}) block(m, {7.1f, 3.8f, z}, {8.1f, kHardlineRear.y, z + 0.78f});
             break;
         default:  // CROSSTALK: stubby automatic, folding wire stock, twin-tone furniture
             m.setColor({0.2f, 0.21f, 0.23f});
@@ -121,8 +137,12 @@ void buildWeapon(int w, MeshBuilder& m) {
             block(m, {-12, 1.4f, 1.0f}, {-5, 2.0f, 1.5f});
             block(m, {-12.6f, -3.0f, -1.5f}, {-12, 2.0f, 1.5f});
             block(m, {9, -5.4f, -0.9f}, {11, -1.6f, 0.9f});     // foregrip
-            block(m, {11.8f, 2.0f, -0.3f}, {12.4f, 3.8f, 0.3f});
-            block(m, {-3.5f, 2.8f, -0.7f}, {-2.5f, 3.6f, 0.7f});
+            // iron sights
+            block(m, {11.6f, 2.0f, -0.8f}, {12.6f, 2.8f, 0.8f});
+            block(m, {11.9f, 2.6f, -0.2f}, {12.3f, kCrosstalkRear.y, 0.2f});
+            for (float z : {-0.9f, 0.6f}) block(m, {11.6f, 2.6f, z}, {12.6f, kCrosstalkRear.y + 0.3f, z + 0.3f});
+            block(m, {-3.6f, 2.8f, -1.0f}, {-2.4f, 3.3f, 1.0f});
+            for (float z : {-1.0f, 0.3f}) block(m, {-3.5f, 3.2f, z}, {-2.5f, kCrosstalkRear.y, z + 0.7f});
             break;
     }
     m.setTransform(Mat4::identity());

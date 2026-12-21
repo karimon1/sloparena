@@ -22,7 +22,7 @@ bool Renderer::init(int w, int h) {
     for (int m = 0; m < MAT_COUNT; ++m) layers.push_back(proc::materialTexture(m));
     materials.create(layers, quality.nearestTextures);
     noise.create(proc::staticNoise(128), true, false, true);
-    grime.create(proc::grimeTexture(), true, true, true);
+    grime.create(proc::grimeTexture(), false, true, true);
     models.build();
     particles.init();
     post.init();
@@ -53,7 +53,7 @@ void Renderer::shutdown() {
 void Renderer::applyConfig(const Config& c) {
     PostSettings& p = postSettings;
     p.renderScale = clampf(c.getFloat("r_scale", 1.0f), 0.25f, 1.0f);
-    p.pixelUpscale = c.getBool("r_pixel_upscale", true);
+    p.pixelUpscale = c.getBool("r_pixel_upscale", false);
     p.grade = c.getBool("fx_grade", true);
     p.gradeStrength = c.getFloat("fx_grade_strength", 1.0f);
     p.exposure = c.getFloat("r_exposure", 1.0f);
@@ -76,7 +76,7 @@ void Renderer::applyConfig(const Config& c) {
         Framebuffer::sceneSamples = samples;
         post.resize(1, 1, p.renderScale);  // rebuilt at the real size below
     }
-    quality.nearestTextures = c.getBool("r_nearest", true);
+    quality.nearestTextures = c.getBool("r_nearest", false);
     quality.affine = c.getBool("r_affine", false);
     quality.vertexSnap = c.getBool("r_vertex_snap", false) ? 240.0f : 0.0f;
     materials.setFilter(quality.nearestTextures);
@@ -242,8 +242,8 @@ void Renderer::drawViewModel(const SceneView& v) {
     }
     const ReloadPose rl = reloadPose(v.vm.reload);
     const float scale = 0.85f, ads = v.vm.ads, hip = 1.0f - ads;
-    const Vec3 optic = v.vm.weapon == WP_SNIPER ? kScopeEyepiece : kReflexCenter;
-    const float opticDist = v.vm.weapon == WP_SNIPER ? 5.0f : 9.5f;
+    const Vec3 optic = weaponSight(v.vm.weapon).point;
+    const float opticDist = weaponSight(v.vm.weapon).eyeDist;
     Vec3 hipPos = Vec3{19.0f, -7.0f, 8.5f} + Vec3{v.vm.offset.z, v.vm.offset.y, v.vm.offset.x};  // forward, up, right
     Vec3 adsPos{opticDist - optic.x * scale, -optic.y * scale, -optic.z * scale};
     Vec3 at = lerp(hipPos, adsPos, ads);
@@ -292,6 +292,12 @@ void Renderer::drawViewModel(const SceneView& v) {
         drawModel(*s, models.get(MDL_MUZZLE_FLASH), flame, {1.0f, 0.72f, 0.35f}, {1, 1, 1}, 0, 0, 0);
     }
     s->set("uFullbright", 0.0f);
+}
+
+void Renderer::renderBlack() {
+    post.beginScene();
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
 void Renderer::renderScene(const SceneView& v) {

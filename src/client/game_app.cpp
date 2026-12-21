@@ -20,6 +20,8 @@ namespace da {
 namespace {
 
 const char* const kTestRoomMap = "testroom";
+constexpr float kSmoothScale = 1.0f;  // render scale given to settings saved with the old low-res look
+const char* const kSmoothScaleText = "1.0";
 
 enum Bind { B_FORWARD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_ALTJUMP, B_CROUCH, B_W1, B_W2, B_W3, B_W4, B_W5, B_W6, B_NEXTW, B_SCORES, B_CHAT, B_FIRE, B_ADS, B_RELOAD, B_COUNT };
 const char* kBindCvars[B_COUNT] = {"bind_forward", "bind_back",   "bind_left", "bind_right", "bind_jump",
@@ -92,23 +94,23 @@ void defaults(Config& c) {
     def("fps_max", "144");
     def("r_scale", "0.5");
     def("r_quality", "1");
-    def("r_nearest", "1");
+    def("r_nearest", "0");
     def("r_msaa", "4");
-    def("r_affine", "1");
-    def("r_vertex_snap", "1");
+    def("r_affine", "0");
+    def("r_vertex_snap", "0");
     def("r_exposure", "1.0");
     def("r_shader_reload", "1");
-    def("fx_grade", "1");
+    def("fx_grade", "0");
     def("fx_grade_strength", "1.0");
-    def("fx_chroma", "1");
+    def("fx_chroma", "0");
     def("fx_chroma_amount", "0.5");
-    def("fx_vhs", "1");
+    def("fx_vhs", "0");
     def("fx_vhs_amount", "0.5");
-    def("fx_noise", "1");
+    def("fx_noise", "0");
     def("fx_noise_amount", "0.4");
-    def("fx_distortion", "1");
+    def("fx_distortion", "0");
     def("fx_distortion_amount", "0.35");
-    def("fx_persistence", "1");
+    def("fx_persistence", "0");
     def("fx_persistence_amount", "0.3");
     for (const char* key : {"fx_crt", "fx_scanlines", "fx_curvature", "fx_interlace", "fx_vignette", "bind_grenade"}) c.erase(key);
     def("snd_master", "0.8");
@@ -170,6 +172,15 @@ void GameApp::loadConfig(int argc, char** argv) {
         if (saved.has(kBindCvars[added])) continue;
         for (int b = 0; b < B_COUNT; ++b)
             if (b != added && saved.getString(kBindCvars[b]) == kBindDefaults[added]) cfg_.set(kBindCvars[added], "");
+    }
+    // 1.7: the retro look is gone. Wobbling textures, jittering vertices, raw pixels and the signal
+    // effects tired the eyes; settings saved before switch to the clean picture once.
+    if (saved.getInt("cfg_version", 0) < 2) {
+        for (const char* k : {"r_nearest", "r_affine", "r_vertex_snap", "r_pixel_upscale", "fx_grade", "fx_chroma", "fx_vhs",
+                              "fx_noise", "fx_distortion", "fx_persistence"})
+            cfg_.set(k, "0");
+        if (cfg_.getFloat("r_scale", 1.0f) < kSmoothScale) cfg_.set("r_scale", kSmoothScaleText);
+        cfg_.set("cfg_version", "2");
     }
     fileCfg_ = cfg_;
     argCfg_.applyArgs(argc, argv);
@@ -314,12 +325,14 @@ bool GameApp::init(int argc, char** argv) {
     // attract-mode backdrop: the menu floats over a slow tour of the default arena
     renderLoading("WARMING UP THE TRANSMITTER", "BAKING VERTEX LIGHT", 0.3f);
     std::string err;
-    attractMap_ = loadMap(cfg_.getString("sp_map", "sublevel9"), err);
-    if (!attractMap_) attractMap_ = loadMap("sublevel9", err);
+    if (cfg_.has("attract_spawn") || cfg_.has("attract_cam")) {
+        attractMap_ = loadMap(cfg_.getString("sp_map", "sublevel9"), err);
+        if (!attractMap_) attractMap_ = loadMap("sublevel9", err);
+    }
     if (attractMap_) {
         renderer_.setMap(attractMap_);
         view_.onMapLoaded(*attractMap_);
-    } else {
+    } else if (!err.empty()) {
         LOGW("attract map failed: %s", err.c_str());
     }
     state_ = AppState::Boot;
@@ -1054,6 +1067,8 @@ void GameApp::present(const PostFrameFx& fx) {
 }
 
 void GameApp::renderAttract(float t) {
+    // The menus sit on plain black. The tour of a map is only drawn for map screenshots (--attract_cam).
+    const bool tour = cfg_.has("attract_spawn") || cfg_.has("attract_cam");
     // slow drift between spawn points, looking toward the next one
     SceneView v;
     v.time = t;
@@ -1083,15 +1098,11 @@ void GameApp::renderAttract(float t) {
     v.drawProps = true;
     audio_.setListener(v.cam.pos, v.cam.forward(), {});
     renderer_.particles.update(1.0f / 60.0f);
-    renderer_.renderScene(v);
+    if (tour) renderer_.renderScene(v);
+    else renderer_.renderBlack();
 
     PostFrameFx fx;
-    if (state_ == AppState::Boot) {
-        fx.signalLoss = std::clamp(1.2f - bootTime_ * 0.5f, 0.0f, 1.0f);
-        fx.glitch = std::clamp(1.0f - bootTime_ * 0.3f, 0.0f, 1.0f);
-    } else {
-        fx.glitch = std::fmod(t, 7.0f) < 0.12f ? 0.7f : 0.0f;
-    }
+
     renderer_.beginUI(fx, t);
     ui_.begin(renderer_.post.windowWidth(), renderer_.post.windowHeight());
     float W = (float)ui_.width(), H = (float)ui_.height();
@@ -1489,7 +1500,6 @@ std::shared_ptr<MenuPage> GameApp::settingsPage() {
     p->subtitle = "SETTINGS ARE SAVED TO " + fsUserDir() + "/client.cfg";
     p->items = {
         action("VIDEO", [this] { menu_.push(videoPage()); }),
-        action("SIGNAL EFFECTS", [this] { menu_.push(effectsPage()); }, "VHS, NOISE, DISTORTION... EACH SEPARATELY"),
         action("AUDIO", [this] { menu_.push(audioPage()); }),
         action("CONTROLS", [this] { menu_.push(controlsPage()); }),
     };
@@ -1512,54 +1522,14 @@ std::shared_ptr<MenuPage> GameApp::videoPage() {
         choice("DISPLAY MODE", "r_fullscreen", {"WINDOWED", "BORDERLESS", "EXCLUSIVE"}, {"0", "1", "2"}, applyVid),
         choice("VSYNC", "r_vsync", {"OFF", "ON", "ADAPTIVE"}, {"0", "1", "2"}, applyVid),
         choice("FRAME LIMIT", "fps_max", {"30", "60", "75", "120", "144", "240", "UNLIMITED"}, {"30", "60", "75", "120", "144", "240", "0"}, nullptr),
-        slider("RENDER SCALE", "r_scale", 0.25f, 1.0f, 0.05f, 2, apply, "INTERNAL RESOLUTION. LOWER = FASTER AND CRUNCHIER"),
-        toggle("PIXEL UPSCALE", "r_pixel_upscale", apply, "NEAREST-NEIGHBOUR UPSCALE OF THE INTERNAL IMAGE"),
+        slider("RENDER SCALE", "r_scale", 0.25f, 1.0f, 0.05f, 2, apply, "INTERNAL RESOLUTION. 1.00 IS SHARPEST, LOWER IS FASTER"),
         choice("QUALITY", "r_quality", {"LOW", "MEDIUM", "HIGH"}, {"0", "1", "2"}, apply, "LIGHTING DENSITY, PARTICLES, BLOB SHADOWS"),
         slider("EXPOSURE", "r_exposure", 0.5f, 1.8f, 0.05f, 2, apply),
         spacer(),
         choice("EDGE SMOOTHING", "r_msaa", {"OFF", "2X", "4X"}, {"1", "2", "4"}, apply, "SMOOTHS JAGGED OUTLINES (MSAA)"),
-        toggle("NEAREST TEXTURES", "r_nearest", apply, "UNFILTERED LOW-RES TEXELS"),
-        toggle("AFFINE TEXTURES", "r_affine", apply, "PERSPECTIVE-INCORRECT TEXTURE WOBBLE"),
-        toggle("VERTEX SNAPPING", "r_vertex_snap", apply, "JITTERY LOW-PRECISION GEOMETRY"),
         slider("FIELD OF VIEW", "cl_fov", 70.0f, 130.0f, 5.0f, 0, nullptr, "HORIZONTAL FOV AT 4:3"),
         toggle("SHOW TELEMETRY", "cl_netgraph", nullptr, "FPS, LATENCY, BANDWIDTH, LOSS"),
         toggle("SHADER HOT RELOAD", "r_shader_reload", apply, "WATCH shaders/ FOR CHANGES"),
-    };
-    return p;
-}
-
-std::shared_ptr<MenuPage> GameApp::effectsPage() {
-    auto p = std::make_shared<MenuPage>();
-    p->title = "SIGNAL EFFECTS";
-    p->pageNumber = "P420";
-    p->subtitle = "EVERY ARTIFACT CAN BE TUNED OR DISABLED.";
-    auto apply = [this] { applyAll(); };
-    p->items = {
-        toggle("COLOR GRADE", "fx_grade", apply, "SICKLY SPLIT-TONE AND CRUSHED SHADOWS"),
-        slider("  STRENGTH", "fx_grade_strength", 0, 1, 0.1f, 1, apply),
-        toggle("CHROMATIC ABERRATION", "fx_chroma", apply),
-        slider("  AMOUNT", "fx_chroma_amount", 0, 2, 0.1f, 1, apply),
-        toggle("VHS CHROMA BLEED", "fx_vhs", apply),
-        slider("  AMOUNT", "fx_vhs_amount", 0, 1, 0.1f, 1, apply),
-        toggle("ANALOG NOISE", "fx_noise", apply),
-        slider("  AMOUNT", "fx_noise_amount", 0, 1, 0.1f, 1, apply),
-        toggle("SIGNAL DISTORTION", "fx_distortion", apply, "LINE JITTER AND TRACKING BAND"),
-        slider("  AMOUNT", "fx_distortion_amount", 0, 1, 0.05f, 2, apply),
-        toggle("FRAME PERSISTENCE", "fx_persistence", apply, "PHOSPHOR GHOSTING"),
-        slider("  AMOUNT", "fx_persistence_amount", 0, 0.9f, 0.05f, 2, apply),
-        spacer(),
-        action("ALL EFFECTS OFF (CLEAN FEED)",
-               [this] {
-                   for (const char* k : {"fx_grade", "fx_chroma", "fx_vhs", "fx_noise", "fx_distortion", "fx_persistence"})
-                       cfg_.setBool(k, false);
-                   applyAll();
-               }),
-        action("RESTORE BROADCAST DEFAULTS",
-               [this] {
-                   for (const char* k : {"fx_grade", "fx_chroma", "fx_vhs", "fx_noise", "fx_distortion", "fx_persistence"})
-                       cfg_.setBool(k, true);
-                   applyAll();
-               }),
     };
     return p;
 }

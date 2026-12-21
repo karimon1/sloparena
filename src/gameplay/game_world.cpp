@@ -415,7 +415,7 @@ void GameWorld::damage(int victim, int attacker, int amount, const Vec3& dir, fl
     Vec3 kick = dir * ((float)std::min(amount, 200) * knockScale);
     v.pm.velocity += kick;
     if (attacker == victim) amount = (int)(amount * kSelfDamageScale);
-    int save = std::min(v.armor, (int)(amount * kArmorAbsorb));
+    int save = head ? 0 : std::min(v.armor, (int)(amount * kArmorAbsorb));
     v.armor -= save;
     v.health -= amount - save;
     if (attacker >= 0) v.lastAttacker = attacker;

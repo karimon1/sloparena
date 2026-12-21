@@ -30,9 +30,9 @@ struct WeaponDef {
     int startAmmo;
     int pickupAmmo;     // ammo granted by weapon pickup / ammo box
     float spread;       // radians (hitscan), fired from the hip
-    float adsSpread;    // radians, fully aimed (only used when adsZoom > 1)
+    float adsSpread;    // radians, fully aimed
     float range;
-    float adsZoom;      // magnification when aiming; 1 = the weapon has no optic
+    float adsZoom;      // magnification when aiming down the sight, optic or iron sights; 1 = cannot aim
     int magSize;        // rounds per magazine; 0 = the weapon is not reloaded
     int reloadMs;
 };
@@ -40,10 +40,10 @@ struct WeaponDef {
 inline const WeaponDef& weaponDef(int w) {
     static const WeaponDef defs[WP_COUNT] = {
         {"DROPOUT", 100, 24, 2.5f, 200, 100, 50, 0.015f, 0.0020f, 4096.0f, 2.2f, 25, 1600},
-        {"BLACKOUT", 800, 120, 1.0f, 24, 0, 8, 0.0f, 0.0f, 0.0f, 1.0f, 4, 2200},
+        {"BLACKOUT", 800, 120, 1.0f, 24, 0, 8, 0.0f, 0.0f, 0.0f, 2.5f, 4, 2200},
         {"SIGNOFF", 1200, 95, 2.5f, 25, 0, 10, 0.045f, 0.0f, 8192.0f, 4.5f, 5, 2500},
-        {"HARDLINE", 100, 32, 2.5f, 180, 0, 60, 0.012f, 0.012f, 4096.0f, 1.0f, 30, 2000},
-        {"CROSSTALK", 75, 20, 2.0f, 256, 0, 64, 0.021f, 0.021f, 3072.0f, 1.0f, 32, 1700},
+        {"HARDLINE", 100, 32, 3.2f, 180, 0, 60, 0.012f, 0.0025f, 4096.0f, 1.5f, 30, 2000},
+        {"CROSSTALK", 75, 20, 2.0f, 256, 0, 64, 0.021f, 0.0075f, 3072.0f, 1.35f, 32, 1700},
         {"GRENADE", 0, 130, 1.0f, 4, 2, 2, 0.0f, 0.0f, 0.0f, 1.0f, 0, 0},
     };
     return defs[w < 0 || w >= WP_COUNT ? 0 : w];
@@ -52,7 +52,7 @@ inline bool weaponHasOptic(int w) { return weaponDef(w).adsZoom > 1.0f; }
 
 constexpr float kAimTimeMs = 180.0f;       // hip to fully aimed
 constexpr float kCrouchSpread = 0.65f;     // spread while crouched on the ground
-constexpr float kArmorAbsorb = 0.35f;      // share of damage taken by armor while it lasts
+constexpr float kArmorAbsorb = 0.35f;      // share of body damage taken by armor while it lasts; the head is bare
 
 // Ammunition is counted in total; the magazine holds a part of it. A reload tops the magazine up.
 inline bool canReload(int w, int mag, int ammo) { return mag < weaponDef(w).magSize && ammo > mag; }

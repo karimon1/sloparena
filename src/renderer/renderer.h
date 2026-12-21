@@ -95,6 +95,7 @@ public:
 
     void updateStyles(float time);
     void renderScene(const SceneView& v);
+    void renderBlack();  // an empty, black scene
     // Runs the post chain up to (and including) persistence and binds it for UI drawing.
     void beginUI(const PostFrameFx& fx, float time);
     void present(const PostFrameFx& fx, float time);

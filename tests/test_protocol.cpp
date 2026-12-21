@@ -292,7 +292,8 @@ TEST(shipped_example_configs_parse) {
     CHECK(c.loadFile(da::fsDataPath("config/client.cfg")));
     CHECK(c.getString("r_resolution") == "1280x720");
     CHECK(c.getString("bind_crouch") == "Left Ctrl");
-    CHECK_NEAR(c.getFloat("r_scale"), 0.5f, 1e-6f);
+    CHECK_NEAR(c.getFloat("r_scale"), 1.0f, 1e-6f);
+    CHECK(c.getInt("r_affine", 1) == 0 && c.getInt("r_vertex_snap", 1) == 0 && c.getInt("fx_noise", 1) == 0);
 }
 
 // Folder and user names with Turkish (or any other) letters, also ones missing from the Windows code page.

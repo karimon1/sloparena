@@ -76,5 +76,5 @@ void main() {
     }
     col = mix(col, vec3(1.0, 0.25, 0.2), uFlash);
     col = applyFog(col, length(vWorld - uCamPos));
-    fragColor = vec4(ditherQuantize(col, gl_FragCoord.xy, 48.0), uAlpha);
+    fragColor = vec4(col, uAlpha);
 }

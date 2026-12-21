@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "gameplay/game_world.h"
+#include "renderer/models.h"
 
 #include "core/log.h"
 #include "core/rng.h"
@@ -761,7 +762,7 @@ void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch
     if (v.dyn.size() > 8) v.dyn.resize(8);
 
     // first-person weapon
-    bool scoped = lastWeaponShown_ == WP_SNIPER && ads_ > 0.8f;  // the HUD scope replaces the gun
+    bool scoped = weaponSight(lastWeaponShown_).overlay > 0 && ads_ > 0.8f;  // the HUD scope replaces the gun
     v.vm.show = alive && !scoped && cfg_->getBool("cl_drawgun", true);
     v.vm.weapon = lastWeaponShown_;
     v.vm.offset = {bob * 1.2f, -std::fabs(bob) * 0.8f, 0};  // faded out by the renderer while aiming
@@ -794,7 +795,9 @@ void GameView::fillHud(HudData& h, ClientSession& s, bool singlePlayer) {
     h.timeLimited = s.welcome().timeLimitSec > 0;
     h.weaponNameAge = nameAge_;
     h.redDot = lastWeaponShown_ == WP_NOISE ? ads_ : 0.0f;
-    h.scope = lastWeaponShown_ == WP_SNIPER ? ads_ : 0.0f;
+    h.scope = weaponSight(lastWeaponShown_).overlay > 0 ? ads_ : 0.0f;
+    h.scopeKind = weaponSight(lastWeaponShown_).overlay;
+    h.ironSight = weaponSight(lastWeaponShown_).overlay == 0 && lastWeaponShown_ != WP_NOISE ? ads_ : 0.0f;
     h.hitMarkerHead = hitMarkerHead_;
     h.alive = sn.selfAlive != 0;
     h.respawnIn = sn.respawnMs / 1000.0f;

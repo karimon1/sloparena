@@ -68,7 +68,7 @@ void drawRedDot(UIDraw& ui, float cx, float cy, float s, float aim) {
 }
 
 // Telescopic sight: a round window cut out of black by horizontal strips, with a fine reticle.
-void drawScope(UIDraw& ui, float W, float H, float s, float aim) {
+void drawScope(UIDraw& ui, float W, float H, float s, float aim, int kind) {
     float a = ramp(0.6f, 0.9f, aim);
     if (a <= 0) return;
     const float cx = W / 2, cy = H / 2, R = H * 0.46f, step = std::max(2.0f, std::floor(2 * s));
@@ -83,6 +83,26 @@ void drawScope(UIDraw& ui, float W, float H, float s, float aim) {
             ui.rect(cx - ox, y, ox - hx, step, edge);
             ui.rect(cx + hx, y, ox - hx, step, edge);
         }
+    }
+    if (kind == 2) {  // BLACKOUT: a lit chevron over a stadia line, ring marks for 1 and 2 blast radii at 300 units
+        const Vec4 amber{1.0f, 0.62f, 0.15f, 0.85f * a}, dark{0, 0, 0, 0.9f * a};
+        const float thin = std::max(1.0f, s);
+        ui.rect(cx - R, cy - thin / 2, R * 0.75f, thin, dark);
+        ui.rect(cx + R * 0.25f, cy - thin / 2, R * 0.75f, thin, dark);
+        ui.rect(cx - thin / 2, cy + R * 0.25f, thin, R * 0.75f, dark);
+        for (int i = 0; i < 14; ++i) {  // chevron
+            float o = i * 2.2f * s;
+            ui.rect(cx - o - thin, cy + o, 2 * thin, 2 * thin, amber);
+            ui.rect(cx + o - thin, cy + o, 2 * thin, 2 * thin, amber);
+        }
+        for (float k : {0.12f, 0.24f}) {
+            const float r = R * k;
+            for (int i = 0; i < 48; ++i) {
+                float t = i * 2.0f * kPi / 48;
+                ui.rect(cx + std::cos(t) * r - thin / 2, cy + std::sin(t) * r - thin / 2, thin, thin, alpha(amber, 0.5f * a));
+            }
+        }
+        return;
     }
     const Vec4 line{0.95f, 0.16f, 0.08f, 0.75f * a}, post{0, 0, 0, 0.95f * a};  // lit center, black posts
     const float gap = 9 * s, thin = std::max(1.0f, s), thick = 4 * s, mid = R * 0.42f;
@@ -116,7 +136,7 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
     float s = std::clamp(H / 720.0f, 0.75f, 2.0f);  // ui scale
 
     drawHurt(ui, d, W, H, s, t);
-    if (d.alive) drawScope(ui, W, H, s, d.scope);  // under the rest of the HUD
+    if (d.alive) drawScope(ui, W, H, s, d.scope, d.scopeKind);  // under the rest of the HUD
 
     // ---- channel bug, top left
     ui.rect(14 * s, 14 * s, 150 * s, 30 * s, kPanel);
@@ -216,7 +236,7 @@ void drawHud(UIDraw& ui, const HudData& d, float t) {
         float cx = W / 2, cy = H / 2;
         Vec4 cc = d.crosshairColor;
         if (d.redDot > 0) drawRedDot(ui, cx, cy, s, d.redDot);
-        cc.w *= 1.0f - ramp(0.0f, 0.4f, std::max(d.redDot, d.scope));  // the optic replaces the crosshair
+        cc.w *= 1.0f - ramp(0.0f, 0.4f, std::max(std::max(d.redDot, d.scope), d.ironSight));  // the optic replaces the crosshair
         if (cc.w > 0.01f) switch (d.crosshair) {
             case 0: break;
             case 1:

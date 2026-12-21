@@ -15,6 +15,24 @@ namespace da {
 constexpr Vec3 kReflexCenter{4.0f, 6.6f, 0.0f};
 constexpr float kReflexRadius = 1.8f;
 constexpr Vec3 kScopeEyepiece{-4.0f, 5.6f, 0.0f};
+constexpr Vec3 kLauncherEyepiece{-7.0f, 8.0f, -3.6f};  // BLACKOUT's scope sits on the left of the tube
+// Iron sights: the top of the rear ears and of the front post share this line.
+constexpr Vec3 kHardlineRear{7.6f, 4.7f, 0.0f};
+constexpr Vec3 kCrosstalkRear{-3.0f, 3.9f, 0.0f};
+
+// What the eye lines up with when aiming down the sight, and how far behind it the eye sits.
+struct WeaponSight {
+    Vec3 point;
+    float eyeDist;
+    int overlay;  // 0 the weapon stays in view, 1 SIGNOFF scope, 2 BLACKOUT scope
+};
+inline const WeaponSight& weaponSight(int w) {
+    static const WeaponSight s[WP_COUNT] = {
+        {kReflexCenter, 9.5f, 0}, {kLauncherEyepiece, 5.0f, 2}, {kScopeEyepiece, 5.0f, 1},
+        {kHardlineRear, 15.0f, 0}, {kCrosstalkRear, 14.0f, 0},     {{0, 0, 0}, 9.0f, 0},
+    };
+    return s[w < 0 || w >= WP_COUNT ? 0 : w];
+}
 // Barrel tip of each weapon model, indexed by Weapon.
 constexpr Vec3 kMuzzle[WP_COUNT] = {{21, 0.8f, 0}, {17, 1, 0}, {39, 0.8f, 0}, {32, 0.9f, 0}, {20, 0.9f, 0}};
 

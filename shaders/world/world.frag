@@ -1,5 +1,5 @@
 #version 330 core
-// SLOPARENA - world surface shading. Low-res nearest textures, vertex lighting, emissive masks
+// SLOPARENA - world surface shading. Filtered textures, vertex lighting, emissive masks
 // (alpha) for screens and fluorescent panels, dynamic lights and haze.
 #include "common/noise.glsl"
 #include "common/fog.glsl"
@@ -53,5 +53,5 @@ void main() {
 
     float dist = length(vWorld - uCamPos);
     col = applyFog(col, dist);
-    fragColor = vec4(ditherQuantize(col, gl_FragCoord.xy, 48.0), 1.0);
+    fragColor = vec4(col, 1.0);
 }

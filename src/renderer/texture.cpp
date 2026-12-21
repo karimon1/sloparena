@@ -91,6 +91,13 @@ void TextureArray::setFilter(bool nearest) {
     glBindTexture(GL_TEXTURE_2D_ARRAY, id_);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, nearest ? GL_NEAREST_MIPMAP_LINEAR : GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, nearest ? GL_NEAREST : GL_LINEAR);
+    // anisotropic filtering keeps floors and walls sharp at grazing angles without shimmering
+    constexpr GLenum kMaxAniso = 0x84FF, kAniso = 0x84FE;  // GL 4.6 / EXT_texture_filter_anisotropic
+    while (glGetError() != GL_NO_ERROR) {}
+    GLfloat most = 1.0f;
+    glGetFloatv(kMaxAniso, &most);
+    if (glGetError() == GL_NO_ERROR && most > 1.0f) glTexParameterf(GL_TEXTURE_2D_ARRAY, kAniso, nearest ? 1.0f : std::min(most, 8.0f));
+    while (glGetError() != GL_NO_ERROR) {}
 }
 
 void TextureArray::destroy() {

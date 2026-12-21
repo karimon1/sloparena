@@ -65,6 +65,8 @@ struct HudData {
     float speed = 0;
     int crosshair = 1;
     float redDot = 0, scope = 0;  // optic raised, 0..1
+    int scopeKind = 1;            // 1 SIGNOFF, 2 BLACKOUT
+    float ironSight = 0;          // iron sights raised: the post is the aiming point
     Vec4 crosshairColor{0.6f, 1.0f, 0.6f, 0.9f};
     std::deque<KillFeedEntry>* killFeed = nullptr;
     std::deque<std::pair<std::string, float>>* chat = nullptr;

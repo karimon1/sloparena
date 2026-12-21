@@ -84,7 +84,6 @@ private:
     std::shared_ptr<MenuPage> browserPage();  // server_browser.cpp
     std::shared_ptr<MenuPage> settingsPage();
     std::shared_ptr<MenuPage> videoPage();
-    std::shared_ptr<MenuPage> effectsPage();
     std::shared_ptr<MenuPage> audioPage();
     std::shared_ptr<MenuPage> controlsPage();
     std::shared_ptr<MenuPage> inGamePage();
