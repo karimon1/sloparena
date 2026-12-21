@@ -125,7 +125,7 @@ private:
 
     // input / view
     float yaw_ = 0, pitch_ = 0;
-    float appliedAimRecoil_ = 0;
+    float appliedAimRecoil_ = 0, appliedAimYaw_ = 0;
     int wishWeapon_ = 0;
     int wheelPulse_ = 0;        // wheel direction acting as a held control...
     float wheelPulseLeft_ = 0;  // ...for this long, so that a simulation tick always sees it

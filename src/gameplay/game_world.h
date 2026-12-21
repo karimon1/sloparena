@@ -120,6 +120,9 @@ struct MatchRules {
     bool sandbox = false;  // test room: always live, humans carry everything and never run dry
 };
 
+// Where a rocket leaves the launcher; at the eye when the muzzle would be inside a wall.
+Vec3 rocketLaunchPoint(const CollisionWorld& world, const Vec3& eye, float yaw, float pitch);
+
 class GameWorld {
 public:
     explicit GameWorld(std::shared_ptr<MapData> map, uint64_t seed = 1234);

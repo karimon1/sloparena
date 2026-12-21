@@ -3,6 +3,7 @@
 // remote-player synchronization, events, reconnection with score restore, malformed-packet
 // defense and server-browser queries.
 #include <chrono>
+#include <optional>
 #include <thread>
 
 #include "client/client_session.h"
@@ -579,4 +580,88 @@ TEST(net_test_room_adds_and_clears_bots_only_when_allowed) {
         a.disconnect();
         h.sv.stop();
     }
+}
+
+// A shot or rocket the client draws when fired lands where the server puts it.
+TEST(net_own_shots_and_rockets_are_predicted_where_the_server_puts_them) {
+    Harness h;
+    std::string err;
+    ServerConfig sc = testConfig(37993);
+    sc.map = "testroom";
+    CHECK(h.sv.start(sc, err));
+    ClientSession a, b;
+    CHECK(a.connect("127.0.0.1", sc.port, "SHOOTER", err));
+    CHECK(b.connect("127.0.0.1", sc.port, "TARGET", err));
+    h.clients = {&a, &b};
+    h.inputs.resize(2);
+    h.pump(4.0, [&] { return a.inGame() && b.inGame(); });
+    CHECK(a.inGame() && b.inGame());
+    if (!a.inGame() || !b.inGame()) return;
+    GameWorld& w = *h.sv.world();
+    h.pump(6.0, [&] { return w.matchState() == MatchState::Live; });
+    const int ia = a.clientId(), ib = b.clientId();
+    w.placePlayer(ia, {-1200, 1, 0}, 0);
+    w.placePlayer(ib, {-900, 1, 0}, 180);
+    Player& pa = w.players()[ia];
+    pa.hasWeapon[WP_SNIPER] = pa.hasWeapon[WP_LAUNCHER] = true;
+    pa.ammo[WP_SNIPER] = pa.mag[WP_SNIPER] = 5;
+    pa.ammo[WP_LAUNCHER] = pa.mag[WP_LAUNCHER] = 4;
+    h.inputs[0].weapon = WP_SNIPER;
+    h.inputs[0].buttons = BTN_AIM;
+    h.pump(1.0);  // weapon out, scope up, the target seen where it stands
+    a.takeLocalEvents();
+    a.takeEvents();
+    auto fire = [&](auto onFire) {
+        bool fired = false;
+        h.inputs[0].buttons |= BTN_ATTACK;
+        h.pump(1.0, [&] {
+            for (const LocalEvent& e : a.takeLocalEvents())
+                if (e.type == LocalEvent::Fire && !fired) {
+                    fired = true;
+                    onFire(e);
+                }
+            return fired;
+        });
+        h.inputs[0].buttons &= (uint8_t)~BTN_ATTACK;
+        CHECK(fired);
+    };
+    auto serverEvent = [&](EventType type) {
+        std::optional<GameEvent> found;
+        h.pump(3.0, [&] {
+            for (const GameEvent& e : a.takeEvents())
+                if (e.type == type && e.a == ia && !found) found = e;
+            return found.has_value();
+        });
+        return found;
+    };
+    std::optional<ShotPrediction> guess;
+    fire([&](const LocalEvent& e) {
+        guess = predictShot(a.map()->collision, e.eye, anglesToForward(e.yaw, e.pitch), weaponDef(e.weapon).range, a.remotePlayers());
+    });
+    std::optional<GameEvent> shot = serverEvent(EventType::Shot);
+    CHECK(guess && shot);
+    if (guess && shot) {
+        CHECK(guess->what == SHOT_PLAYER && shot->b == SHOT_PLAYER);
+        CHECK(guess->victim == ib);
+        CHECK(length(guess->end - shot->p1) < 1.0f);
+    }
+    // a rocket at the wall behind the shooter
+    h.inputs[0].weapon = WP_LAUNCHER;
+    h.inputs[0].buttons = 0;
+    h.inputs[0].yaw = 180;
+    h.pump(1.0);
+    a.takeEvents();
+    std::optional<Vec3> blast;
+    fire([&](const LocalEvent& e) {
+        PredictedRocket r = launchRocket(a.map()->collision, e.eye, e.yaw, e.pitch);
+        Vec3 at;
+        for (int i = 0; i < 600 && !blast; ++i)
+            if (stepRocket(a.map()->collision, r, 1.0f / 60, a.remotePlayers(), at)) blast = at;
+    });
+    std::optional<GameEvent> boom = serverEvent(EventType::Explosion);
+    CHECK(blast && boom);
+    if (blast && boom) CHECK(length(*blast - boom->p0) < 2.0f);
+    a.disconnect();
+    b.disconnect();
+    h.sv.stop();
 }

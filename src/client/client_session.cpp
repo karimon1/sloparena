@@ -5,6 +5,8 @@
 #include <map>
 
 #include "core/log.h"
+#include "gameplay/game_world.h"
+#include "gameplay/hitbox.h"
 
 namespace da {
 
@@ -394,6 +396,9 @@ void ClientSession::runTick(const InputSample& in) {
         shotSeqs_.push_back(c.seq);
         LocalEvent e{LocalEvent::Fire};
         e.weapon = wpn;
+        e.yaw = c.yaw;
+        e.pitch = c.pitch;
+        e.eye = pred_.origin + Vec3{0, playerEyeHeight(pred_), 0};
         localEvents_.push_back(e);
         weaponReadyMs_ += (float)weaponDef(wpn).refireMs;
     }
@@ -499,6 +504,57 @@ std::vector<RemotePlayerView> ClientSession::remotePlayers() const {
         out.push_back(v);
     }
     return out;
+}
+
+ShotPrediction predictShot(const CollisionWorld& world, const Vec3& eye, const Vec3& dir, float range,
+                           const std::vector<RemotePlayerView>& others) {
+    ShotPrediction out;
+    const Vec3 delta = dir * range;
+    float best = world.traceRay(eye, eye + delta, MASK_SHOT).fraction;
+    for (const RemotePlayerView& o : others) {
+        if (!(o.flags & NPF_ALIVE)) continue;
+        float t = 1.0f;
+        HitZone z = tracePlayerHit(eye, delta, o.origin, (o.flags & NPF_CROUCH) != 0, t);
+        if (z != HitZone::None && t < best) {
+            best = t;
+            out.victim = o.id;
+            out.head = z == HitZone::Head;
+        }
+    }
+    out.end = eye + delta * best;
+    out.what = out.victim >= 0 ? SHOT_PLAYER : (best < 1.0f ? SHOT_WORLD : SHOT_MISS);
+    return out;
+}
+
+PredictedRocket launchRocket(const CollisionWorld& world, const Vec3& eye, float yaw, float pitch) {
+    PredictedRocket r;
+    r.pos = rocketLaunchPoint(world, eye, yaw, pitch);
+    r.vel = anglesToForward(yaw, pitch) * kRocketSpeed;
+    return r;
+}
+
+bool stepRocket(const CollisionWorld& world, PredictedRocket& r, float dt, const std::vector<RemotePlayerView>& others, Vec3& at) {
+    r.lifeMs -= dt * 1000.0f;
+    const Vec3 next = r.pos + r.vel * dt, delta = next - r.pos;
+    TraceResult tr = world.traceRay(r.pos, next, MASK_SHOT);
+    float best = tr.fraction;
+    bool player = false;
+    for (const RemotePlayerView& o : others) {  // the same padded boxes the server uses
+        if (!(o.flags & NPF_ALIVE)) continue;
+        const Vec3 maxs = (o.flags & NPF_CROUCH) ? kPlayerCrouchMaxs : kPlayerMaxs;
+        float t = segmentBox(r.pos, delta, o.origin + kPlayerMins - Vec3{4, 4, 4}, o.origin + maxs + Vec3{4, 4, 4});
+        if (t >= 0 && t < best) {
+            best = t;
+            player = true;
+        }
+    }
+    if (best < 1.0f || r.lifeMs <= 0) {
+        at = r.pos + delta * best;
+        if (tr.hit() && !player) at = at + tr.normal * 2.0f;
+        return true;
+    }
+    r.pos = next;
+    return false;
 }
 
 std::vector<ProjectileView> ClientSession::projectiles() const {

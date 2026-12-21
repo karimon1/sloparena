@@ -12,6 +12,7 @@
 #include "audio/audio.h"
 #include "client/client_session.h"
 #include "core/config.h"
+#include "gameplay/recoil.h"
 #include "renderer/renderer.h"
 #include "ui/hud.h"
 
@@ -31,7 +32,8 @@ public:
     void fillHud(HudData& h, ClientSession& s, bool singlePlayer);
     PostFrameFx frameFx(const ClientSession& s) const;
     void addChat(const std::string& line);
-    float aimPitchOffset() const { return aimPitch_; }
+    float aimPitchOffset() const { return recoil_.pitch; }
+    float aimYawOffset() const { return recoil_.yaw; }
     float ads() const { return ads_; }    // 0 hip .. 1 aimed
     float zoom() const { return zoom_; }  // current magnification (look sensitivity is divided by it)
     void debugMuzzleFlash() { muzzleFlash_ = 1.0f; muzzlePhase_ = 137.0f; }
@@ -56,6 +58,11 @@ private:
     };
     void handleEvent(const GameEvent& e, ClientSession& s, float time);
     void handleLocal(const LocalEvent& e, ClientSession& s);
+    void predictOwnShot(const LocalEvent& e, ClientSession& s);
+    void shotFx(int weapon, const Vec3& muzzle, const Vec3& end, const Vec3& dir, uint8_t what, bool head, ClientSession& s);
+    void rocketBlast(const Vec3& at);
+    bool claimOwnBlast(const Vec3& at);
+    void clearOwnRockets();
     void reloadSounds(float before, float now, const Vec3* at);
     void centerMsg(const std::string& t, const std::string& sub, float dur, Vec4 color);
     Vec3 muzzlePos(int weapon) const;  // own gun, matching the first-person model
@@ -73,6 +80,30 @@ private:
         float age = 0, spin = 0;
     };
     std::map<uint16_t, GrenadeFx> grenadeFx_;
+    // Own shots are drawn when fired; the server's report of them only adds what the guess missed.
+    float now_ = 0;
+    struct OwnShot {
+        float time;
+        uint8_t what;
+    };
+    std::deque<OwnShot> ownShots_;
+    struct OwnHit {
+        float time;
+        bool head;
+    };
+    std::deque<OwnHit> predictedHits_;  // hit markers already shown, waiting for the server
+    struct OwnRocket {
+        PredictedRocket r;
+        int loop = -1;
+        bool done = false;
+    };
+    std::vector<OwnRocket> ownRockets_;
+    struct OwnBlast {
+        Vec3 pos;
+        float time;
+    };
+    std::deque<OwnBlast> ownBlasts_;
+    uint32_t shotCount_ = 0;
     struct Scorch {
         Vec3 pos;
         float age = 0;
@@ -84,11 +115,11 @@ private:
     // local feel
     float bobPhase_ = 0, bobAmount_ = 0;
     float landDip_ = 0, kick_ = 0, weaponLower_ = 0, muzzleFlash_ = 0;
-    float aimPitch_ = 0, muzzlePhase_ = 0;
+    float muzzlePhase_ = 0;
+    Recoil recoil_;
     float ads_ = 0, zoom_ = 1;
     float sinceShot_ = 99;   // drives the bolt animation
     float nameAge_ = 99;     // time since the held weapon changed
-    float recoilVelocity_ = 0;
     float damageFx_ = 0, flashFx_ = 0, glitchFx_ = 0, shake_ = 0, deathFx_ = 0;
     float hitMarker_ = 0;
     bool hitMarkerHead_ = false, hitMarkerKill_ = false;

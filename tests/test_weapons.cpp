@@ -1,4 +1,5 @@
 // Hit zones, damage, accuracy, weapon selection and the character rig.
+#include "gameplay/recoil.h"
 #include "assets/player_rig.h"
 #include "bots/bot.h"
 #include "bots/navgraph.h"
@@ -611,4 +612,38 @@ TEST(rig_reload_moves_the_left_hand_to_the_magazine_and_back) {
     }
     CHECK(!reloadPose(0.43f).magVisible && reloadPose(0.1f).magVisible && reloadPose(0.9f).magVisible);
     CHECK(reloadPose(0.1f).magOut == 0 && reloadPose(0.7f).magOut == 0);
+}
+
+TEST(recoil_climbs_less_crouched_and_settles_at_any_frame_rate) {
+    auto spray = [](bool crouched) {
+        Recoil r;
+        for (int i = 0; i < 10; ++i) {
+            r.fire(WP_STATIC_RIFLE, crouched, 0, 0.5f);
+            r.step(0.1f);
+        }
+        return r.pitch;
+    };
+    const float stand = spray(false), crouch = spray(true);
+    CHECK(stand > 3.0f);
+    CHECK(crouch > 0.5f && crouch < stand * 0.65f);
+    Recoil sniper;
+    sniper.fire(WP_SNIPER, false, 0, 0.5f);
+    sniper.step(0.06f);
+    CHECK(sniper.pitch > 1.5f);
+    sniper.step(1.2f);
+    CHECK(std::fabs(sniper.pitch) < 0.1f && std::fabs(sniper.yaw) < 0.05f);
+    Recoil slow, fast;
+    slow.fire(WP_NOISE, false, 0, 0.3f);
+    fast.fire(WP_NOISE, false, 0, 0.3f);
+    for (int i = 0; i < 9; ++i) slow.step(1.0f / 30);
+    for (int i = 0; i < 43; ++i) fast.step(0.3f / 43);
+    CHECK_NEAR(slow.pitch, fast.pitch, 0.03f);
+}
+
+TEST(crouching_on_the_ground_tightens_the_spread) {
+    for (int w : {WP_NOISE, WP_SNIPER, WP_STATIC_RIFLE, WP_CUTTER}) {
+        CHECK(shotSpread(w, 0, 0, true) < shotSpread(w, 0, 0, false) * 0.7f);
+        CHECK(shotSpread(w, 0, 0.01f, false) > shotSpread(w, 0, 0, false));
+    }
+    CHECK(shotSpread(WP_SNIPER, kAimTimeMs, 0, false) == 0.0f);
 }

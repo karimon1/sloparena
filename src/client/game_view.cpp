@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdio>
 
+#include "gameplay/game_world.h"
+
 #include "core/log.h"
 #include "core/rng.h"
 
@@ -29,7 +31,6 @@ Vec3 weaponColor(int w) {
 struct WeaponFeel {
     SoundId sound;
     float kick;      // viewmodel shove
-    float climb;     // aim climb impulse, degrees/s
     float light;     // muzzle light radius
     float tracer;    // tracer width
     int sparks;      // surface impact
@@ -37,11 +38,11 @@ struct WeaponFeel {
 };
 const WeaponFeel& feel(int w) {
     static const WeaponFeel f[WP_COUNT] = {
-        {SND_FIRE_NOISE, 0.35f, 4.5f, 130, 1.1f, 5, true},
-        {SND_FIRE_MORTAR, 1.1f, 12.0f, 220, 0, 0, false},
-        {SND_FIRE_SNIPER, 1.8f, 34.0f, 260, 2.4f, 14, false},
-        {SND_FIRE_STATIC, 0.75f, 10.5f, 190, 1.6f, 8, true},
-        {SND_FIRE_SHORTWAVE, 0.5f, 8.0f, 150, 1.2f, 5, true},
+        {SND_FIRE_NOISE, 0.35f, 130, 1.1f, 5, true},
+        {SND_FIRE_MORTAR, 1.1f, 220, 0, 0, false},
+        {SND_FIRE_SNIPER, 1.8f, 260, 2.4f, 14, false},
+        {SND_FIRE_STATIC, 0.75f, 190, 1.6f, 8, true},
+        {SND_FIRE_SHORTWAVE, 0.5f, 150, 1.2f, 5, true},
     };
     return f[std::clamp(w, 0, WP_COUNT - 1)];
 }
@@ -65,7 +66,12 @@ void GameView::reset() {
     grenadeFx_.clear();
     scorches_.clear();
     damageFx_ = flashFx_ = glitchFx_ = shake_ = deathFx_ = hitMarker_ = 0;
-    aimPitch_ = recoilVelocity_ = kick_ = muzzleFlash_ = 0;
+    kick_ = muzzleFlash_ = 0;
+    recoil_ = {};
+    clearOwnRockets();
+    ownShots_.clear();
+    predictedHits_.clear();
+    ownBlasts_.clear();
     lastHealth_ = 100;
     wasAlive_ = true;
     pickupAge_ = 99;
@@ -137,6 +143,92 @@ void GameView::reloadSounds(float before, float now, const Vec3* at) {
     if (before < kReloadBolt && now >= kReloadBolt) play(SND_BOLT, 0.75f);
 }
 
+// The tracer and what it hits: sparks on the map, blood on a player.
+void GameView::shotFx(int weapon, const Vec3& muzzle, const Vec3& end, const Vec3& dir, uint8_t what, bool head, ClientSession& s) {
+    const WeaponFeel& wf = feel(weapon);
+    if (dot(end - muzzle, dir) > 8.0f)
+        r_->particles.tracer(muzzle, end, Vec4(weaponColor(weapon), weapon == WP_SNIPER ? 0.85f : 0.55f), wf.tracer,
+                             weapon == WP_SNIPER ? 0.16f : 0.07f);
+    if (what == SHOT_WORLD) {
+        Vec3 normal = -dir;
+        if (auto map = s.map()) {  // the shot carries no surface normal; look it up locally
+            TraceResult tr = map->collision.traceRay(end - dir * 8.0f, end + dir * 8.0f, MASK_SHOT);
+            if (tr.hit()) normal = tr.normal;
+        }
+        r_->particles.bulletImpact(end, normal, wf.sparks);
+        a_->play(SND_IMPACT, end, weapon == WP_SNIPER ? 0.6f : 0.35f, 0.85f + hash01((uint32_t)(end.x * 7 + end.z * 13)) * 0.35f);
+    } else if (what == SHOT_PLAYER) {
+        r_->particles.blood(end, dir);
+        if (head) r_->particles.blood(end + Vec3{0, 2, 0}, -dir);
+        a_->play(SND_FLESH, end, 0.8f);
+    }
+}
+
+// Own shots show their result the moment they are fired instead of a round trip later. The server
+// still decides every hit; when the aim was steady enough to be sure, the hit marker comes now too.
+void GameView::predictOwnShot(const LocalEvent& e, ClientSession& s) {
+    auto map = s.map();
+    if (!map || e.weapon == WP_GRENADE) return;
+    if (e.weapon == WP_LAUNCHER) {
+        if (ownRockets_.size() < 8) ownRockets_.push_back({launchRocket(map->collision, e.eye, e.yaw, e.pitch)});
+        return;
+    }
+    const WeaponDef& def = weaponDef(e.weapon);
+    PlayerMove pm = s.localMoveInterpolated();
+    const float spread = shotSpread(e.weapon, ads_ * kAimTimeMs, 0.0f, (pm.flags & PMF_CROUCHED) && (pm.flags & PMF_ON_GROUND));
+    Vec3 dir = anglesToForward(e.yaw, e.pitch);
+    if (spread > 0) {  // the server draws its own spread; this one only places the tracer
+        uint32_t seed = ++shotCount_ * 2654435761u;
+        Vec3 rgt = normalize(cross(dir, Vec3{0, 1, 0})), up = cross(rgt, dir);
+        float a = hash01(seed) * 2.0f * kPi, m = hash01(seed + 7u) * spread;
+        dir = normalize(dir + rgt * (std::cos(a) * m) + up * (std::sin(a) * m));
+    }
+    ShotPrediction p = predictShot(map->collision, e.eye, dir, def.range, s.remotePlayers());
+    shotFx(e.weapon, muzzlePos(e.weapon), p.end, dir, p.what, p.head, s);
+    ownShots_.push_back({now_, p.what});
+    if (p.what == SHOT_PLAYER && spread < 0.004f) {
+        hitMarker_ = 1.0f;
+        hitMarkerHead_ = p.head;
+        hitMarkerKill_ = false;
+        if (p.head) a_->play2D(SND_HEADSHOT, 0.85f);
+        else a_->play2D(SND_HIT, 0.85f);
+        predictedHits_.push_back({now_, p.head});
+    }
+}
+
+void GameView::rocketBlast(const Vec3& at) {
+            r_->particles.explosion(at);
+            a_->play(SND_EXPLOSION, at, 1.0f, 0.9f + hash01((uint32_t)(at.x * 13 + at.z)) * 0.2f);
+            lights_.push_back({{at, 380.0f, {1.6f, 0.9f, 0.4f}}, 0.45f, 0.45f});
+            float d = length(at - eyePos_);
+            if (d < 500) {
+                shake_ = std::max(shake_, (1.0f - d / 500.0f) * 1.2f);
+                flashFx_ = std::max(flashFx_, (1.0f - d / 500.0f) * 0.35f);
+                glitchFx_ = std::max(glitchFx_, (1.0f - d / 500.0f) * 0.6f);
+            }
+}
+
+// The server's explosion of an own rocket: already shown if the prediction saw the same impact.
+bool GameView::claimOwnBlast(const Vec3& at) {
+    for (auto it = ownBlasts_.begin(); it != ownBlasts_.end(); ++it)
+        if (length(it->pos - at) < 128.0f) {
+            ownBlasts_.erase(it);
+            return true;
+        }
+    // it went off where the prediction did not expect (a player stepped into it): that rocket is gone
+    if (!ownRockets_.empty()) {
+        if (ownRockets_.front().loop >= 0) a_->stopLoop(ownRockets_.front().loop);
+        ownRockets_.erase(ownRockets_.begin());
+    }
+    return false;
+}
+
+void GameView::clearOwnRockets() {
+    for (OwnRocket& r : ownRockets_)
+        if (r.loop >= 0) a_->stopLoop(r.loop);
+    ownRockets_.clear();
+}
+
 void GameView::handleLocal(const LocalEvent& e, ClientSession& s) {
     PlayerMove pm = s.localMoveInterpolated();
     switch (e.type) {
@@ -161,7 +253,7 @@ void GameView::handleLocal(const LocalEvent& e, ClientSession& s) {
             uint32_t seed = (uint32_t)(pm.origin.x * 17 + pm.origin.z * 31) ^ (uint32_t)(e.weapon * 7919 + kick_ * 10000.0f);
             a_->play2D(wf.sound, 0.85f, 0.97f + hash01(seed) * 0.06f);
             kick_ = std::min(1.8f, kick_ + wf.kick);
-            recoilVelocity_ += wf.climb * (1.0f - 0.35f * ads_);
+            recoil_.fire(e.weapon, (pm.flags & PMF_CROUCHED) && (pm.flags & PMF_ON_GROUND), ads_, hash01(seed + 33u));
             muzzleFlash_ = 1.0f;
             muzzlePhase_ = hash01(seed + 81u) * 360.0f;
             sinceShot_ = 0;
@@ -188,6 +280,7 @@ void GameView::handleLocal(const LocalEvent& e, ClientSession& s) {
             }
             lights_.push_back({{pos, wf.light, color * 1.6f}, 0.06f, 0.06f});
             if (e.weapon == WP_SNIPER) shake_ = std::max(shake_, 0.5f);
+            predictOwnShot(e, s);
             break;
         }
     }
@@ -201,36 +294,30 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
             int weapon = std::clamp((int)e.c, 0, WP_COUNT - 1);
             const WeaponFeel& wf = feel(weapon);
             Vec3 dir = normalize(e.p1 - e.p0);
-            Vec3 muzzle = muzzlePos(weapon);
-            if (e.a != me) {
-                Vec3 right = yawToRight(std::atan2(dir.z, dir.x) * kRad2Deg);
-                muzzle = e.p0 + dir * 34.0f + right * 5.0f + Vec3{0, -6.0f, 0};
-            }
-            if (dot(e.p1 - muzzle, dir) > 8.0f)
-                r_->particles.tracer(muzzle, e.p1, Vec4(weaponColor(weapon), weapon == WP_SNIPER ? 0.85f : 0.55f), wf.tracer,
-                                     weapon == WP_SNIPER ? 0.16f : 0.07f);
-            if (e.b == SHOT_WORLD) {
-                Vec3 normal = -dir;
-                if (auto map = s.map()) {  // the event carries no surface normal; look it up locally
-                    TraceResult tr = map->collision.traceRay(e.p1 - dir * 8.0f, e.p1 + dir * 8.0f, MASK_SHOT);
-                    if (tr.hit()) normal = tr.normal;
+            if (e.a == me) {
+                while (!ownShots_.empty() && now_ - ownShots_.front().time > 1.5f) ownShots_.pop_front();
+                if (ownShots_.empty()) {
+                    shotFx(weapon, muzzlePos(weapon), e.p1, dir, e.b, e.flags & EVF_HEADSHOT, s);
+                } else {  // already drawn when it was fired; add blood the guess did not show
+                    if (e.b == SHOT_PLAYER && ownShots_.front().what != SHOT_PLAYER) {
+                        r_->particles.blood(e.p1, dir);
+                        a_->play(SND_FLESH, e.p1, 0.8f);
+                    }
+                    ownShots_.pop_front();
                 }
-                r_->particles.bulletImpact(e.p1, normal, wf.sparks);
-                a_->play(SND_IMPACT, e.p1, weapon == WP_SNIPER ? 0.6f : 0.35f, 0.85f + hash01((uint32_t)(e.p1.x * 7 + e.p1.z * 13)) * 0.35f);
-            } else if (e.b == SHOT_PLAYER) {
-                r_->particles.blood(e.p1, dir);
-                if (e.flags & EVF_HEADSHOT) r_->particles.blood(e.p1 + Vec3{0, 2, 0}, -dir);
-                a_->play(SND_FLESH, e.p1, 0.8f);
+                break;
             }
-            if (e.a != me) {
-                a_->play(wf.sound, muzzle, weapon == WP_SNIPER ? 1.0f : 0.75f, 0.97f + hash01((uint32_t)(time * 1000) + e.a) * 0.06f);
-                r_->particles.muzzle(muzzle, dir, weaponColor(weapon));
-                lights_.push_back({{muzzle, wf.light * 0.8f, weaponColor(weapon) * 1.5f}, 0.05f, 0.05f});
-            }
+            Vec3 right = yawToRight(std::atan2(dir.z, dir.x) * kRad2Deg);
+            Vec3 muzzle = e.p0 + dir * 34.0f + right * 5.0f + Vec3{0, -6.0f, 0};
+            shotFx(weapon, muzzle, e.p1, dir, e.b, e.flags & EVF_HEADSHOT, s);
+            a_->play(wf.sound, muzzle, weapon == WP_SNIPER ? 1.0f : 0.75f, 0.97f + hash01((uint32_t)(time * 1000) + e.a) * 0.06f);
+            r_->particles.muzzle(muzzle, dir, weaponColor(weapon));
+            lights_.push_back({{muzzle, wf.light * 0.8f, weaponColor(weapon) * 1.5f}, 0.05f, 0.05f});
             break;
         }
         case EventType::RocketFire:
-            if (e.a != me) a_->play(SND_FIRE_MORTAR, e.p0, 0.9f);
+            if (e.a == me) break;  // the predicted rocket already left
+            a_->play(SND_FIRE_MORTAR, e.p0, 0.9f);
             lights_.push_back({{e.p0, 140.0f, {1.0f, 0.6f, 0.2f}}, 0.1f, 0.1f});
             break;
         case EventType::GrenadeThrow:
@@ -261,15 +348,8 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
                 glitchFx_ = std::max(glitchFx_, closeness * closeness * 0.6f);
                 break;
             }
-            r_->particles.explosion(e.p0);
-            a_->play(SND_EXPLOSION, e.p0, 1.0f, 0.9f + hash01((uint32_t)(e.p0.x * 13 + e.p0.z)) * 0.2f);
-            lights_.push_back({{e.p0, 380.0f, {1.6f, 0.9f, 0.4f}}, 0.45f, 0.45f});
-            float d = length(e.p0 - eyePos_);
-            if (d < 500) {
-                shake_ = std::max(shake_, (1.0f - d / 500.0f) * 1.2f);
-                flashFx_ = std::max(flashFx_, (1.0f - d / 500.0f) * 0.35f);
-                glitchFx_ = std::max(glitchFx_, (1.0f - d / 500.0f) * 0.6f);
-            }
+            if (e.a == me && claimOwnBlast(e.p0)) break;
+            rocketBlast(e.p0);
             break;
         }
         case EventType::Kill: {
@@ -335,9 +415,16 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
             if (e.b < kMaxPlayers) pfx_[e.b].hitFlash = 1.0f;
             if (e.a == me && e.b != me) {
                 bool head = e.flags & EVF_HEADSHOT;
+                // a hit the client already showed: no second marker or sound, unless it was a headshot after all
+                while (!predictedHits_.empty() && now_ - predictedHits_.front().time > 0.6f) predictedHits_.pop_front();
+                bool shown = false;
+                if (!predictedHits_.empty()) {
+                    shown = predictedHits_.front().head == head;
+                    predictedHits_.pop_front();
+                }
                 // a body hit right after a headshot must not mask it
                 hitMarkerHead_ = head || (hitMarkerHead_ && hitMarker_ > 0.6f);
-                hitMarker_ = 1.0f;
+                if (!shown) hitMarker_ = 1.0f;
                 hitMarkerKill_ = false;
                 if (e.b != testVictim_ || time - testLast_ > 2.0f) {
                     testVictim_ = e.b;
@@ -350,7 +437,8 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
                 char buf[96];
                 snprintf(buf, sizeof(buf), "%d DAMAGE%s  //  %d IN %d HIT%s", e.c, head ? " (HEAD)" : "", testDealt_, testHits_, testHits_ == 1 ? "" : "S");
                 testLine_ = buf;
-                if (head) a_->play2D(SND_HEADSHOT, 0.85f);
+                if (shown) {
+                } else if (head) a_->play2D(SND_HEADSHOT, 0.85f);
                 else a_->play2D(SND_HIT, 0.85f, 1.05f - std::min(1.0f, e.c / 100.0f) * 0.3f);
             }
             break;
@@ -419,6 +507,7 @@ void GameView::handleEvent(const GameEvent& e, ClientSession& s, float time) {
 void GameView::update(float dt, float time, ClientSession& s, float yaw, float pitch, int wishWeapon, bool ads) {
     localYaw_ = yaw;
     localPitch_ = pitch;
+    now_ = time;
     PlayerMove pm = s.localMoveInterpolated();
     bool alive = s.localAlive();
     bool crouched = pm.flags & PMF_CROUCHED;
@@ -482,12 +571,7 @@ void GameView::update(float dt, float time, ClientSession& s, float yaw, float p
     decay(landDip_, 40.0f);
     decay(kick_, 5.0f);
     decay(muzzleFlash_, 24.0f);
-    for (float left = dt; left > 0; left -= 0.004f) {  // fixed substeps: same climb at 30 and 144 FPS
-        float h = std::min(left, 0.004f);
-        recoilVelocity_ += -aimPitch_ * 55.0f * h;
-        recoilVelocity_ *= std::exp(-10.0f * h);
-        aimPitch_ = clampf(aimPitch_ + recoilVelocity_ * h, -8.0f, 8.0f);
-    }
+    recoil_.step(dt);
     // camera roll into strafes, more when dead
     float side = dot(pm.velocity, yawToRight(yaw));
     float rollTarget = alive ? clampf(side / 320.0f, -1.0f, 1.0f) * 1.5f * cfg_->getFloat("cl_roll", 1.0f) : 35.0f;
@@ -538,7 +622,26 @@ void GameView::update(float dt, float time, ClientSession& s, float yaw, float p
     std::erase_if(grenadeFx_, [](const auto& g) { return g.second.age > 4.0f; });
     for (const ProjectileView& r : rockets)
         if (r.grenade) grenadeFx_[r.id].spin += length(r.vel) * dt * 1.1f;  // tumbles in the air, rolls out on the ground
-    std::erase_if(rockets, [](const ProjectileView& r) { return r.grenade; });
+    const int me = s.clientId();
+    std::erase_if(rockets, [&](const ProjectileView& r) { return r.grenade || r.owner == me; });  // own ones are predicted
+    if (auto map = s.map()) {
+        const std::vector<RemotePlayerView> others = s.remotePlayers();
+        for (OwnRocket& r : ownRockets_) {
+            Vec3 at;
+            if (stepRocket(map->collision, r.r, dt, others, at)) {
+                r.done = true;
+                rocketBlast(at);
+                ownBlasts_.push_back({at, now_});
+                if (r.loop >= 0) a_->stopLoop(r.loop);
+                continue;
+            }
+            r_->particles.rocketTrail(r.r.pos);
+            if (r.loop < 0) r.loop = a_->startLoop(SND_LOOP_ROCKET, r.r.pos, 0.7f, false, AudioBus::Sfx, 120.0f);
+            else a_->setLoop(r.loop, r.r.pos, 0.7f);
+        }
+        std::erase_if(ownRockets_, [](const OwnRocket& r) { return r.done; });
+    }
+    while (!ownBlasts_.empty() && now_ - ownBlasts_.front().time > 1.5f) ownBlasts_.pop_front();
     for (Scorch& c : scorches_) c.age += dt;
     while (!scorches_.empty() && scorches_.front().age > 14.0f) scorches_.pop_front();
     for (auto it = rocketLoops_.begin(); it != rocketLoops_.end();) {
@@ -638,8 +741,13 @@ void GameView::buildScene(SceneView& v, ClientSession& s, float yaw, float pitch
             if (std::fmod(age * (2.5f + age * 2.5f), 1.0f) < 0.45f) v.dyn.push_back({r.pos + Vec3{0, 5, 0}, 70.0f, {1.3f, 0.12f, 0.06f}});
             continue;
         }
+        if (r.owner == s.clientId()) continue;  // drawn from the prediction below
         v.rockets.push_back({r.pos, r.vel});
         v.dyn.push_back({r.pos, 200.0f, {1.0f, 0.55f, 0.2f}});
+    }
+    for (const OwnRocket& r : ownRockets_) {
+        v.rockets.push_back({r.r.pos, r.r.vel});
+        v.dyn.push_back({r.r.pos, 200.0f, {1.0f, 0.55f, 0.2f}});
     }
     for (const TempLight& l : lights_) {
         DynamicLight d = l.l;

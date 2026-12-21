@@ -1,5 +1,13 @@
 **SLOPARENA**: a fast multiplayer arena shooter set inside a late-90s broadcast that went wrong.
 
+### New in 1.6.0
+- Plays together with 1.5.x.
+- Shots no longer lag behind on a slow connection: your tracer, sparks, blood and rockets appear the
+  moment you fire. With a scoped SIGNOFF or an aimed DROPOUT the hit marker comes at once too. The
+  server still decides every hit.
+- Recoil: every weapon throws the view up and a little sideways, more the longer the burst, and settles
+  back when you let go. Crouching cuts the recoil to about half and the spread to 65%.
+
 ### New in 1.5.1
 - Fixed on Windows: "font missing" at startup when the folder or user name contains letters such as
   ö, ş, ı or ğ (for example "Yeni klasör").

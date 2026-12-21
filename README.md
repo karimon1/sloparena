@@ -25,8 +25,8 @@ the banner and the four weapon shots afterwards.
 
 ## Quick start
 
-Version 1.5.0 adds magazines and reloading, a test room and easier beginner bots. Multiplayer now
-uses protocol version 7: 1.5.0 and 1.4.0 (or older) cannot play together in either direction, so all players and servers must update.
+Version 1.6.0 adds recoil and shows your own shots, impacts and rockets the moment you fire, also on
+a slow connection. It plays together with 1.5.x (network protocol 7); 1.4.0 or older cannot join.
 
 ```sh
 ./run_game.sh        # builds on first run, then launches the client
@@ -84,7 +84,11 @@ half self-damage).
 | **HARDLINE** | heavy automatic rifle, accurate at mid range | 32 | x2.5 | 600 RPM | 30 | 2.0 s |
 | **CROSSTALK** | compact automatic for close range | 20 | x2 | 800 RPM | 32 | 1.7 s |
 
-The automatics drop a full-health player in 4-5 body hits. Changing weapons cancels a reload; rounds
+The automatics drop a full-health player in 4-5 body hits.
+
+**Recoil.** Every shot throws the view up and a little sideways, more the longer you hold the trigger;
+pull the mouse down against it. The aim settles back when you let go. Crouching on the ground cuts the
+recoil to about half and the spread to 65%; aiming down the sight cuts the recoil by a quarter. Changing weapons cancels a reload; rounds
 left in the magazine are never lost.
 
 Hold Mouse2 (or Xbox LT) with DROPOUT for about 2.2x magnification through its red dot, or with

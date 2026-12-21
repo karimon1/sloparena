@@ -63,7 +63,12 @@ exactly. Velocities are quantized to 1/8 unit/s, yaw to 16 bits and pitch to 0.0
    offset*. It decays exponentially (about 100 ms), so corrections are smooth instead of snapping.
    The HUD shows this as `PRED.ERR`. It reads 0.00 in the automated tests and on LAN.
 6. Feedback for your own actions (jump, land, pad and fire sounds, recoil) comes from predicted
-   events. Hits, damage and ammo come from the server only.
+   events. Your shots are drawn when fired: the tracer, the impact or blood, and your rockets, traced
+   against the map and the other players where you see them, which is where lag compensation tests
+   them. With a steady aim (spread under 0.004 rad, e.g. a scoped SIGNOFF) the hit marker and sound
+   come at once too. The server still decides every hit: damage, kills and ammo come from it only.
+   When its report of an own shot arrives, the client adds only what its guess missed (blood, or an
+   explosion somewhere else), and its own rockets in snapshots are not drawn twice.
 
 ## Entity interpolation
 
@@ -91,6 +96,8 @@ All of this runs in `GameWorld` on the server; clients only display the result.
   against the rewound position and stance. Passing beside the head is a miss.
 * **Damage.** Body hits deal `WeaponDef::damage`, head hits multiply it by `headMul`. Armor then
   absorbs 35%, rounded down, while it lasts. Splash damage has no zones.
+* **Crouching.** Crouched on the ground, the hitscan spread is 65% (`kCrouchSpread`) and a burst
+  widens it more slowly. Recoil itself is client-side: it moves the view, and so the aim in the commands.
 * **Aiming.** `BTN_AIM` raises the optic of a weapon that has one. The server times the raise
   itself (180 ms) and narrows the spread from `spread` to `adsSpread`. A modified client cannot skip
   it. Shots start at the eye and follow the yaw/pitch of the command; while aiming, the client

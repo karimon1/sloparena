@@ -51,6 +51,7 @@ inline const WeaponDef& weaponDef(int w) {
 inline bool weaponHasOptic(int w) { return weaponDef(w).adsZoom > 1.0f; }
 
 constexpr float kAimTimeMs = 180.0f;       // hip to fully aimed
+constexpr float kCrouchSpread = 0.65f;     // spread while crouched on the ground
 constexpr float kArmorAbsorb = 0.35f;      // share of damage taken by armor while it lasts
 
 // Ammunition is counted in total; the magazine holds a part of it. A reload tops the magazine up.
@@ -184,6 +185,13 @@ constexpr int kSpawnProtectMs = 1200;
 inline const char* botSkillName(int s) {
     static const char* n[] = {"INTERN", "TECHNICIAN", "PRODUCER", "EXECUTIVE", "THE NETWORK"};
     return n[s < 1 ? 0 : (s > 5 ? 4 : s - 1)];
+}
+
+// Cone of a hitscan shot in radians: hip to aimed, plus the bloom of a burst, tighter when crouched.
+inline float shotSpread(int weapon, float aimMs, float burstSpread, bool crouchedOnGround) {
+    const WeaponDef& d = weaponDef(weapon);
+    float t = aimMs <= 0 ? 0.0f : (aimMs >= kAimTimeMs ? 1.0f : aimMs / kAimTimeMs);
+    return (d.spread + (d.adsSpread - d.spread) * t + burstSpread) * (crouchedOnGround ? kCrouchSpread : 1.0f);
 }
 
 }  // namespace da

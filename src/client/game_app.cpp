@@ -779,7 +779,7 @@ void GameApp::endSession(const std::string& reason) {
     chatting_ = false;
     showScores_ = false;
     view_.reset();
-    appliedAimRecoil_ = 0;
+    appliedAimRecoil_ = appliedAimYaw_ = 0;
     if (attractMap_ && renderer_.map() != attractMap_.get()) {
         renderLoading("RETURNING TO THE LOBBY", "PLEASE REMAIN SEATED", 0.6f);
         renderer_.setMap(attractMap_);
@@ -794,7 +794,7 @@ void GameApp::endSession(const std::string& reason) {
 void GameApp::beginConnect(const std::string& host, uint16_t port) {
     std::string err;
     view_.reset();
-    appliedAimRecoil_ = 0;
+    appliedAimRecoil_ = appliedAimYaw_ = 0;
     std::string name = sanitizeName(cfg_.getString("cl_name", "VIEWER"));
     if (name.empty()) name = "VIEWER";
     session_.timeoutSec = kind_ == SessionKind::SinglePlayer ? 10.0f : 3.0f;
@@ -1162,6 +1162,8 @@ void GameApp::renderGame(float t) {
     float recoilDelta = view_.aimPitchOffset() - appliedAimRecoil_;
     pitch_ = clampf(pitch_ + recoilDelta, -89.0f, 89.0f);
     appliedAimRecoil_ = view_.aimPitchOffset();
+    yaw_ += view_.aimYawOffset() - appliedAimYaw_;
+    appliedAimYaw_ = view_.aimYawOffset();
     view_.buildScene(v, session_, yaw_, pitch_, t, aspect);
     if (cfg_.has("debug_lineup")) {  // dev: character poses N units ahead (idle, run, strafe, crouch, air, back)
         Vec3 f = anglesToForward(yaw_, 0), r = yawToRight(yaw_);

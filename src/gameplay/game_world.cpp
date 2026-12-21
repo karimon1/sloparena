@@ -252,6 +252,12 @@ void GameWorld::runPlayerCmd(int id, const UserCmd& cmdIn) {
     touchItems(id);
 }
 
+Vec3 rocketLaunchPoint(const CollisionWorld& world, const Vec3& eye, float yaw, float pitch) {
+    Vec3 dir = anglesToForward(yaw, pitch);
+    Vec3 muzzle = eye + dir * 14.0f + yawToRight(yaw) * 6.0f - Vec3{0, 6, 0};
+    return world.traceRay(eye, muzzle, MASK_SHOT).hit() ? eye : muzzle;
+}
+
 void GameWorld::fireWeapon(int id, const UserCmd& cmd) {
     Player& p = players_[id];
     const WeaponDef& def = weaponDef(p.weapon);
@@ -263,23 +269,20 @@ void GameWorld::fireWeapon(int id, const UserCmd& cmd) {
     Vec3 eye = p.eye();
     Vec3 dir = anglesToForward(p.yaw, p.pitch);
     if (p.weapon == WP_LAUNCHER) {
-        Vec3 muzzle = eye + dir * 14.0f + yawToRight(p.yaw) * 6.0f - Vec3{0, 6, 0};
-        TraceResult tr = map_->collision.traceRay(eye, muzzle, MASK_SHOT);
         Projectile pr;
         pr.id = nextProjectileId_++;
         if (nextProjectileId_ == 0) nextProjectileId_ = 1;
         pr.owner = (uint8_t)id;
-        pr.pos = tr.hit() ? eye : muzzle;
+        pr.pos = rocketLaunchPoint(map_->collision, eye, p.yaw, p.pitch);
         pr.vel = dir * kRocketSpeed;
         pr.lifeMs = 8000;
         projectiles_.push_back(pr);
         emit({EventType::RocketFire, (uint8_t)id, 0, 0, pr.pos, {}});
     } else {
-        float spread = lerpf(def.spread, def.adsSpread, p.aimMs / kAimTimeMs);
-        if (p.weapon == WP_STATIC_RIFLE || p.weapon == WP_CUTTER) {
-            spread += p.autoSpread;
-            p.autoSpread = std::min(0.018f, p.autoSpread + (p.weapon == WP_CUTTER ? 0.0030f : 0.0022f));
-        }
+        const bool steady = (p.pm.flags & PMF_CROUCHED) && (p.pm.flags & PMF_ON_GROUND);
+        const bool automatic = p.weapon == WP_STATIC_RIFLE || p.weapon == WP_CUTTER;
+        const float spread = shotSpread(p.weapon, p.aimMs, automatic ? p.autoSpread : 0.0f, steady);
+        if (automatic) p.autoSpread = std::min(0.018f, p.autoSpread + (p.weapon == WP_CUTTER ? 0.0030f : 0.0022f) * (steady ? 0.6f : 1.0f));
         fireHitscan(id, p.weapon, eye, dir, cmd.viewTimeMs, spread);
     }
 }

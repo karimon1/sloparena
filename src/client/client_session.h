@@ -57,7 +57,29 @@ struct LocalEvent {
     enum Type { Jump, Land, Pad, Step, Fire, ThrowStart, Throw } type;
     float value = 0;
     int weapon = 0;
+    float yaw = 0, pitch = 0;  // Fire: the aim of the command
+    Vec3 eye{};                // Fire: where the server will fire it from
 };
+
+// Where a shot from this client lands as far as it can tell: the map, and the other players where they
+// are drawn, which is where the server's lag compensation tests them.
+struct ShotPrediction {
+    uint8_t what = 0;  // ShotHit
+    Vec3 end{};
+    int victim = -1;
+    bool head = false;
+};
+ShotPrediction predictShot(const CollisionWorld& world, const Vec3& eye, const Vec3& dir, float range,
+                           const std::vector<RemotePlayerView>& others);
+
+// A rocket from this client, flown ahead of the server's copy so it leaves the launcher at once.
+struct PredictedRocket {
+    Vec3 pos{}, vel{};
+    float lifeMs = 8000;
+};
+PredictedRocket launchRocket(const CollisionWorld& world, const Vec3& eye, float yaw, float pitch);
+// Moves it dt seconds; true and the point of impact when it goes off.
+bool stepRocket(const CollisionWorld& world, PredictedRocket& r, float dt, const std::vector<RemotePlayerView>& others, Vec3& at);
 
 struct ChatLine {
     int from;  // 255 = server
