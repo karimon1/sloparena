@@ -484,7 +484,9 @@ TEST(net_grenade_throw_is_seen_by_the_other_client) {
 TEST(net_reload_is_predicted_and_seen_by_the_other_client) {
     Harness h;
     std::string err;
-    CHECK(h.sv.start(testConfig(37989), err));
+    ServerConfig sc = testConfig(37989);
+    sc.map = "testroom";  // fixed places away from every item: a random spawn may stand on an ammo box
+    CHECK(h.sv.start(sc, err));
     ClientSession a, b;
     CHECK(a.connect("127.0.0.1", 37989, "SHOOTER", err));
     CHECK(b.connect("127.0.0.1", 37989, "WATCHER", err));
@@ -495,6 +497,8 @@ TEST(net_reload_is_predicted_and_seen_by_the_other_client) {
     if (!a.inGame() || !b.inGame()) return;
     GameWorld& w = *h.sv.world();
     h.pump(6.0, [&] { return w.matchState() == MatchState::Live; });
+    w.placePlayer(a.clientId(), {-1200, 1, 0}, 0);
+    w.placePlayer(b.clientId(), {-1200, 1, 200}, 0);
     h.pump(0.5);
     const WeaponDef& d = weaponDef(WP_NOISE);
     CHECK(a.localMag() == d.magSize);
