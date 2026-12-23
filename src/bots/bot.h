@@ -19,6 +19,8 @@ public:
     void setTarget() { still_ = true; }  // test room: stands still and never fights
     int goalNode() const { return goalNode_; }
     bool goingForFlag() const { return hasFinal_ && goalItem_ < 0; }
+    const std::vector<int>& path() const { return path_; }  // debugging and tests
+    size_t pathIndex() const { return pathIdx_; }
     UserCmd think(const GameWorld& world, const NavGraph& nav);
 
 private:
@@ -33,6 +35,7 @@ private:
     void chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& self);
     void updateTarget(const GameWorld& world, const Player& self);
     Vec3 followPath(const GameWorld& world, const NavGraph& nav, const Player& self, bool& wantJump);
+    Vec3 steer(const GameWorld& world, const Player& self, const Vec3& dir) const;
     bool planThrow(const GameWorld& world, const Player& self, bool visible);
     int chooseWeapon(const Player& self, float dist, uint32_t now);
     bool canStep(const GameWorld& world, const Player& self, const Vec3& dir) const;  // no wall, drop or sludge there
@@ -53,6 +56,8 @@ private:
     int goalItem_ = -1;          // item being fetched (-1: none)
     int skipItem_ = -1;          // an item the bot failed to step onto, ignored until...
     uint32_t skipItemUntilMs_ = 0;
+    uint32_t standoffSinceMs_ = 0;  // carrying their flag at our base while ours is gone, since...
+    bool huntCarrier_ = false;       // ...long enough: go after our flag's carrier ourselves
     uint32_t goalSetMs_ = 0;
     uint32_t lastProgressMs_ = 0;
     float bestGoalDist_ = 1e9f;

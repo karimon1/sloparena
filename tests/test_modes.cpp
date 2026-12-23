@@ -268,9 +268,9 @@ TEST(protocol_carries_modes_teams_and_flags) {
     CHECK(er && (*er)[0].type == EventType::FlagCaptured);
 }
 
-// Bots (default temperament) on every shipped map with flag bases play capture the flag and bring flags home.
+// Bots (medium skill, as most people play them) on every shipped map with flag bases play capture the flag and bring flags home.
 TEST(bots_capture_flags_on_every_ctf_map) {
-    int maps = 0, allCaps = 0;
+    int maps = 0, allCaps = 0, allTaken = 0;
     for (const std::string& f : fsListDir(fsDataPath("maps"), ".dam")) {
         std::string err;
         auto m = loadMap(f.substr(0, f.size() - 4), err);
@@ -286,8 +286,8 @@ TEST(bots_capture_flags_on_every_ctf_map) {
         CHECK(nav.nearestNode(m->flagBase[0], 220.0f) >= 0 && nav.nearestNode(m->flagBase[1], 220.0f) >= 0);
         std::vector<std::unique_ptr<Bot>> bots;
         for (int i = 0; i < 6; ++i) {
-            int id = w.addPlayer(botName(i), true, 3);
-            bots.push_back(std::make_unique<Bot>(id, 3, 300 + i));
+            int id = w.addPlayer(botName(i), true, 2);
+            bots.push_back(std::make_unique<Bot>(id, 2, 300 + i));
         }
         w.restartMatch();
         int taken = 0, caps = 0;
@@ -301,11 +301,13 @@ TEST(bots_capture_flags_on_every_ctf_map) {
         }
         fprintf(stderr, "    %s: flags taken %d, captured %d in 5 min (red %d, blue %d)\n", m->file.c_str(), taken, caps,
                 w.teamScore(0), w.teamScore(1));
-        CHECK(taken >= 2);
+        CHECK(taken >= 1);
+        allTaken += taken;
         allCaps += caps;
     }
-    fprintf(stderr, "    %d maps with flags, %d captures\n", maps, allCaps);
+    fprintf(stderr, "    %d maps with flags, %d taken, %d captures\n", maps, allTaken, allCaps);
     CHECK(maps >= 3);
+    CHECK(allTaken >= 3 * maps);
     CHECK(allCaps >= maps);
 }
 
@@ -381,7 +383,7 @@ TEST(bots_do_not_get_stuck) {
                 }
             }
             fprintf(stderr, "    %s %s: longest stand %d s\n", name, mode == GM_DM ? "dm" : "ctf", longest);
-            CHECK(longest < 20);  // a CTF defender may hold its base for a while, never for minutes
+            CHECK(longest < 25);  // a flag carrier waits at home for its own flag a while, never for minutes
         }
     }
 }

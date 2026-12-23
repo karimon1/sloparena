@@ -37,6 +37,9 @@ public:
     bool empty() const { return nodes_.empty(); }
     int randomNode(uint32_t r) const { return nodes_.empty() ? -1 : (int)(r % nodes_.size()); }
 
+    // nodes in the hash cells around p (a superset of those within radius)
+    void neighbors(const Vec3& p, float radius, std::vector<int>& out) const;
+
 private:
     bool simulateLink(const MapData& map, const MoveParams& params, const Vec3& from, const Vec3& to,
                       bool jump) const;
@@ -46,7 +49,6 @@ private:
     float cell_ = 128.0f;
     std::vector<std::pair<uint64_t, int>> hash_;  // sorted (key, node)
     uint64_t key(int cx, int cz) const { return ((uint64_t)(uint32_t)cx << 32) | (uint32_t)cz; }
-    void neighbors(const Vec3& p, float radius, std::vector<int>& out) const;
 };
 
 }  // namespace da

@@ -191,7 +191,18 @@ void Bot::chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& 
         const bool attacker = rank % 2 == 0;
         float want = -1;
         bool moving = false;
-        if (enemy.carrier == id_) { objective = world.map().flagBase[mine]; want = 1000; }
+        // carrying: home, but our own flag must be there. Lying around: fetch it on the way. Carried off: wait at
+        // home a little for the others to bring it back, then go after that carrier too (no endless standoff).
+        const Vec3 home = world.map().flagBase[mine];
+        const bool standoff = enemy.carrier == id_ && own.state == FlagState::Carried;
+        if (!standoff) { standoffSinceMs_ = 0; huntCarrier_ = false; }
+        else if (length(home - pos) < 320.0f) {
+            if (standoffSinceMs_ == 0) standoffSinceMs_ = world.timeMs();
+            if (world.timeMs() - standoffSinceMs_ > 12000) huntCarrier_ = true;  // until our flag is free again
+        }
+        if (enemy.carrier == id_ && own.state == FlagState::Dropped) { objective = own.pos; want = 1000; }
+        else if (standoff && huntCarrier_) { objective = own.pos; want = 1000; moving = true; }
+        else if (enemy.carrier == id_) { objective = home; want = 1000; }
         else if (own.state == FlagState::Dropped) { objective = own.pos; want = 300 - length(own.pos - pos) * 0.05f; }
         else if (own.state == FlagState::Carried && (!attacker || enemy.state != FlagState::Home)) { objective = own.pos; want = 240; moving = true; }
         else if (enemy.state != FlagState::Carried && attacker) { objective = enemy.pos; want = 230; }
@@ -214,8 +225,30 @@ void Bot::chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& 
     finalStartMs_ = 0;
 }
 
+// The nearest node the bot can walk straight to; the plain nearest one may be behind a pillar corner.
+static int startNode(const GameWorld& world, const NavGraph& nav, const Vec3& pos) {
+    std::vector<int> nb;
+    nav.neighbors(pos, 200.0f, nb);
+    std::vector<std::pair<float, int>> byDist;
+    for (int i : nb) {
+        Vec3 d = nav.nodes()[i].pos - pos;
+        d.y *= 2.0f;  // prefer the same floor
+        float dd = lengthSq(d);
+        if (dd < 200.0f * 200.0f) byDist.push_back({dd, i});
+    }
+    std::sort(byDist.begin(), byDist.end());
+    const Vec3 up{0, 20, 0};
+    for (size_t k = 0; k < byDist.size() && k < 8; ++k) {
+        const Vec3 to = nav.nodes()[byDist[k].second].pos;
+        if (std::fabs(to.y - pos.y) > 40.0f) continue;
+        TraceResult tr = world.collision().trace(pos + up, to + up, kPlayerMins, kPlayerMaxs - up, MASK_PLAYER);
+        if (!tr.startSolid && tr.fraction >= 1.0f) return byDist[k].second;
+    }
+    return nav.nearestNode(pos, 200.0f);
+}
+
 void Bot::setPath(const GameWorld& world, const NavGraph& nav, const Player& self, int node) {
-    int start = nav.nearestNode(self.pm.origin, 200.0f);
+    int start = startNode(world, nav, self.pm.origin);
     goalNode_ = node;
     hasFinal_ = false;
     goalSetMs_ = world.timeMs();
@@ -256,7 +289,9 @@ Vec3 Bot::followPath(const GameWorld& world, const NavGraph& nav, const Player& 
             // only when the way to the next node is open: a node at a corner is not "passed" from behind a pillar
             if (reached) {
                 Vec3 up{0, 20, 0};
-                reached = world.collision().trace(pos + up, b + up, {-16, 0, -16}, {16, 36, 16}, MASK_PLAYER).fraction >= 1.0f;
+                // the player's own width (a wider box would start inside the wall it leans on and see nothing)
+                TraceResult tr = world.collision().trace(pos + up, b + up, kPlayerMins, kPlayerMaxs - up, MASK_PLAYER);
+                reached = !tr.startSolid && tr.fraction >= 1.0f;
             }
         }
         if (reached) ++pathIdx_;
@@ -267,7 +302,7 @@ Vec3 Bot::followPath(const GameWorld& world, const NavGraph& nav, const Player& 
         d.y = 0;
         if (hasFinal_ && finalStartMs_ == 0) finalStartMs_ = now;
         const bool gone = goalItem_ >= 0 && !world.items()[goalItem_].available;  // picked up (or someone else did)
-        if (hasFinal_ && !gone && length(d) > 8.0f && now - finalStartMs_ < 3000) return normalize(d);  // the last steps onto it
+        if (hasFinal_ && !gone && length(d) > 8.0f && now - finalStartMs_ < 3000) return steer(world, self, normalize(d));  // the last steps onto it
         // could not step onto it (behind a ledge, out of reach): leave that item alone for a while
         if (hasFinal_ && !gone && goalItem_ >= 0 && length(d) > 8.0f) { skipItem_ = goalItem_; skipItemUntilMs_ = now + 12000; }
         goalNode_ = -1;
@@ -284,14 +319,37 @@ Vec3 Bot::followPath(const GameWorld& world, const NavGraph& nav, const Player& 
         goalNode_ = -1;  // replan next tick
     }
     int cur = path_[pathIdx_];
+    bool jumpLink = false;
     if (pathIdx_ > 0) {
         int prev = path_[pathIdx_ - 1];
         for (const NavLink& l : nodes[prev].links)
-            if (l.to == cur && l.type == LinkType::Jump) wantJump = true;
+            if (l.to == cur && l.type != LinkType::Walk) {
+                jumpLink = true;
+                if (l.type == LinkType::Jump) wantJump = true;
+            }
     }
     Vec3 d = nodes[cur].pos - pos;
+    const bool level = std::fabs(d.y) < 18.0f && (self.pm.flags & PMF_ON_GROUND);
     d.y = 0;
-    return normalize(d);
+    return level && !jumpLink ? steer(world, self, normalize(d)) : normalize(d);
+}
+
+// Straight at the next node, unless a wall edge is right in the way (head-on, pmove does not slide):
+// then the nearest open heading next to it, so a bot a few units off the line slips round the corner.
+Vec3 Bot::steer(const GameWorld& world, const Player& self, const Vec3& dir) const {
+    if (lengthSq(dir) < 0.5f) return dir;
+    const Vec3 up{0, 20, 0}, from = self.pm.origin + up;
+    auto open = [&](const Vec3& v) {
+        TraceResult tr = world.collision().trace(from, from + v * 20.0f, kPlayerMins, kPlayerMaxs - up, MASK_PLAYER);
+        return !tr.startSolid && tr.fraction >= 1.0f;
+    };
+    if (open(dir)) return dir;
+    for (float deg : {25.0f, -25.0f, 50.0f, -50.0f, 75.0f, -75.0f}) {
+        float a = deg * 3.14159265f / 180.0f, c = std::cos(a), sn = std::sin(a);
+        Vec3 v{dir.x * c - dir.z * sn, 0, dir.x * sn + dir.z * c};
+        if (open(v)) return v;
+    }
+    return dir;
 }
 
 UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
