@@ -94,12 +94,13 @@ void NavGraph::build(const MapData& map, const MoveParams& paramsIn) {
                 for (float z : samples(wb.mins.z, wb.maxs.z)) {
                     // height of plane at (x,z)
                     float y = (pl.dist - pl.normal.x * x - pl.normal.z * z) / pl.normal.y;
-                    Vec3 top{x, y + 40.0f, z};
+                    // a box rests on a slope by its uphill edge, above the plane at its center
+                    float slopeLift = 15.0f * (std::fabs(pl.normal.x) + std::fabs(pl.normal.z)) / pl.normal.y;
+                    // start just above the surface: a floor under a low bridge (clearance > player height) counts
+                    Vec3 top{x, y + slopeLift + 6.0f, z};
                     Vec3 bottom{x, y - 1.0f, z};
                     TraceResult tr = cw.trace(top, bottom, kPlayerMins, kPlayerMaxs, MASK_PLAYER);
                     if (tr.startSolid || tr.allSolid || !tr.hit() || tr.normal.y < 0.7f) continue;
-                    // a box rests on a slope by its uphill edge, above the plane at its center
-                    float slopeLift = 15.0f * (std::fabs(pl.normal.x) + std::fabs(pl.normal.z)) / pl.normal.y;
                     if (std::fabs(tr.endpos.y - y) > 4.0f + slopeLift) continue;  // covered by something
                     cand.push_back(tr.endpos);
                 }

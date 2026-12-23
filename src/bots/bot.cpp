@@ -145,12 +145,12 @@ void Bot::updateTarget(const GameWorld& world, const Player& self) {
 void Bot::chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& self) {
     // Score items by need; fall back to the last known enemy position or a random roam node.
     Vec3 pos = self.pm.origin;
-    int bestNode = -1;
+    int bestNode = -1, bestItem = -1;
     float bestScore = -1e9f;
     const auto& items = world.items();
     for (size_t i = 0; i < items.size(); ++i) {
         const ItemState& it = items[i];
-        if (!it.available) continue;
+        if (!it.available || ((int)i == skipItem_ && world.timeMs() < skipItemUntilMs_)) continue;
         float want = 0;
         switch (it.type) {
             case IT_HEALTH: want = self.health < 100 ? (110 - self.health) * (self.health < 40 ? 2.2f : 1.2f) : 0; break;
@@ -173,12 +173,12 @@ void Bot::chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& 
         float score = want - dist * 0.08f + rng_.range(0, 20);
         if (score > bestScore) {
             int node = nav.nearestNode(it.pos, 128.0f);
-            if (node >= 0) { bestScore = score; bestNode = node; }
+            if (node >= 0) { bestScore = score; bestNode = node; bestItem = (int)i; }
         }
     }
     if (target_.id >= 0 && world.timeMs() - target_.lastSeenMs < 2500 && self.health > 50) {
         int n = nav.nearestNode(target_.lastSeenPos, 160.0f);
-        if (n >= 0 && bestScore < 60) bestNode = n;
+        if (n >= 0 && bestScore < 60) { bestNode = n; bestItem = -1; }
     }
     // capture the flag: carry it home, return or chase our own, go for theirs, or guard the base
     Vec3 objective;
@@ -200,14 +200,18 @@ void Bot::chooseGoal(const GameWorld& world, const NavGraph& nav, const Player& 
         movingGoal_ = moving;
         if (want > bestScore) {
             int n = nav.nearestNode(objective, 220.0f);
-            if (n >= 0) { bestNode = n; useObjective = true; }
+            if (n >= 0) { bestNode = n; bestItem = -1; useObjective = true; }
         }
     }
     if (bestNode < 0) bestNode = nav.randomNode(rng_.nextU32());
     setPath(world, nav, self, bestNode);
-    hasFinal_ = useObjective && goalNode_ >= 0;
-    if (!hasFinal_) movingGoal_ = false;
+    // the last steps go onto the spot itself: a flag, or an item lying between nav nodes
+    if (bestItem >= 0 && !useObjective) objective = items[bestItem].pos;
+    goalItem_ = useObjective ? -1 : bestItem;
+    hasFinal_ = (useObjective || bestItem >= 0) && goalNode_ >= 0;
+    if (!useObjective) movingGoal_ = false;
     final_ = objective;
+    finalStartMs_ = 0;
 }
 
 void Bot::setPath(const GameWorld& world, const NavGraph& nav, const Player& self, int node) {
@@ -249,6 +253,11 @@ Vec3 Bot::followPath(const GameWorld& world, const NavGraph& nav, const Player& 
         if (!reached && pathIdx_ + 1 < path_.size() && h < 96.0f && std::fabs(d.y) < 30.0f) {
             const Vec3 b = nodes[path_[pathIdx_ + 1]].pos;
             reached = std::fabs(b.y - a.y) < 24.0f && (b.x - a.x) * (pos.x - a.x) + (b.z - a.z) * (pos.z - a.z) > 0.0f;
+            // only when the way to the next node is open: a node at a corner is not "passed" from behind a pillar
+            if (reached) {
+                Vec3 up{0, 20, 0};
+                reached = world.collision().trace(pos + up, b + up, {-16, 0, -16}, {16, 36, 16}, MASK_PLAYER).fraction >= 1.0f;
+            }
         }
         if (reached) ++pathIdx_;
         else break;
@@ -256,7 +265,11 @@ Vec3 Bot::followPath(const GameWorld& world, const NavGraph& nav, const Player& 
     if (pathIdx_ >= path_.size()) {
         Vec3 d = final_ - pos;
         d.y = 0;
-        if (hasFinal_ && length(d) > 8.0f && now - goalSetMs_ < 15000) return normalize(d);  // the last steps onto the flag
+        if (hasFinal_ && finalStartMs_ == 0) finalStartMs_ = now;
+        const bool gone = goalItem_ >= 0 && !world.items()[goalItem_].available;  // picked up (or someone else did)
+        if (hasFinal_ && !gone && length(d) > 8.0f && now - finalStartMs_ < 3000) return normalize(d);  // the last steps onto it
+        // could not step onto it (behind a ledge, out of reach): leave that item alone for a while
+        if (hasFinal_ && !gone && goalItem_ >= 0 && length(d) > 8.0f) { skipItem_ = goalItem_; skipItemUntilMs_ = now + 12000; }
         goalNode_ = -1;
         hasFinal_ = false;
         return {};
@@ -318,7 +331,7 @@ UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
     if (skill_ >= 2 && self.health < 35 && !fleeing_) {
         fleeing_ = true;
         goalNode_ = -1;
-    } else if (sawTarget_ && !visible && target_.id >= 0 && skill_ >= 2 && self.health > 50 && !hasFinal_) {  // not off a flag run
+    } else if (sawTarget_ && !visible && target_.id >= 0 && skill_ >= 2 && self.health > 50 && !(hasFinal_ && goalItem_ < 0)) {  // not off a flag run
         int n = nav.nearestNode(target_.lastSeenPos, 160.0f);
         if (n >= 0) setPath(world, nav, self, n);
     }
@@ -367,7 +380,7 @@ UserCmd Bot::think(const GameWorld& world, const NavGraph& nav) {
         Vec3 combat = across * (float)strafeDir_ + toT * radial;
         // blend with path direction so bots still collect items mid-fight, and run when wounded
         float follow = fleeing_ ? 0.85f : (lengthSq(combat) > 0 ? 0.3f : (skill_ >= 2 ? 0.4f : 0.0f));
-        if (hasFinal_) follow = std::max(follow, world.flag(1 - self.team).carrier == id_ ? 0.9f : 0.7f);  // flags first
+        if (hasFinal_ && goalItem_ < 0) follow = std::max(follow, world.flag(1 - self.team).carrier == id_ ? 0.9f : 0.7f);  // flags first
         if (lengthSq(combat) > 0) combat = normalize(combat);
         moveDir = combat * (1.0f - follow) + moveDir * follow;
         if (lengthSq(moveDir) > 0.01f) moveDir = normalize(moveDir);

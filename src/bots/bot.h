@@ -18,7 +18,7 @@ public:
     int skill() const { return skill_; }
     void setTarget() { still_ = true; }  // test room: stands still and never fights
     int goalNode() const { return goalNode_; }
-    bool goingForFlag() const { return hasFinal_; }
+    bool goingForFlag() const { return hasFinal_ && goalItem_ < 0; }
     UserCmd think(const GameWorld& world, const NavGraph& nav);
 
 private:
@@ -49,6 +49,10 @@ private:
     bool movingGoal_ = false;
     uint32_t flagSig_ = 0;     // flag states and carriers last seen; a change means new goals  // heading for a flag that moves (a carrier): look again often  // after the last node, walk onto this spot (a flag)
     Vec3 final_;
+    uint32_t finalStartMs_ = 0;  // when the walk from the last node onto final_ began
+    int goalItem_ = -1;          // item being fetched (-1: none)
+    int skipItem_ = -1;          // an item the bot failed to step onto, ignored until...
+    uint32_t skipItemUntilMs_ = 0;
     uint32_t goalSetMs_ = 0;
     uint32_t lastProgressMs_ = 0;
     float bestGoalDist_ = 1e9f;

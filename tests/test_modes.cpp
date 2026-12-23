@@ -309,6 +309,83 @@ TEST(bots_capture_flags_on_every_ctf_map) {
     CHECK(allCaps >= maps);
 }
 
+// Every walkable spot on every shipped map leads back to the rest of the map: no pits a bot can fall into
+// and never leave (relayfarm's trench was one, its floor under the bridges had no nodes).
+TEST(nav_has_no_traps_on_any_map) {
+    for (const std::string& f : fsListDir(fsDataPath("maps"), ".dam")) {
+        std::string err;
+        auto m = loadMap(f.substr(0, f.size() - 4), err);
+        if (!m || m->spawns.empty()) continue;
+        GameWorld w(m, 1);
+        NavGraph nav;
+        nav.build(*m, w.moveParams());
+        const auto& N = nav.nodes();
+        const int start = nav.nearestNode(m->spawns[0].pos, 200.0f);
+        CHECK(start >= 0);
+        if (start < 0) continue;
+        std::vector<std::vector<int>> rev(N.size());
+        for (int i = 0; i < (int)N.size(); ++i)
+            for (const NavLink& l : N[i].links) rev[l.to].push_back(i);
+        std::vector<char> back(N.size(), 0);
+        std::vector<int> todo{start};
+        back[start] = 1;
+        while (!todo.empty()) {
+            int u = todo.back();
+            todo.pop_back();
+            for (int v : rev[u]) if (!back[v]) { back[v] = 1; todo.push_back(v); }
+        }
+        int traps = 0;
+        for (int i = 0; i < (int)N.size(); ++i)
+            if (!back[i] && !N[i].hazard && traps++ < 3)
+                fprintf(stderr, "    %s: no way back from %.0f %.0f %.0f\n", m->file.c_str(), N[i].pos.x, N[i].pos.y, N[i].pos.z);
+        CHECK(traps == 0);
+    }
+}
+
+// Bots keep moving: none stands for long next to an item it can't step onto, or in a corner it walks into.
+TEST(bots_do_not_get_stuck) {
+    for (const char* name : {"longwave", "twinstudios", "relayfarm", "sublevel9"}) {
+        for (GameMode mode : {GM_DM, GM_CTF}) {
+            std::string err;
+            auto m = loadMap(name, err);
+            CHECK(m != nullptr);
+            if (!m) continue;
+            GameWorld w(m, 7);
+            MatchRules r = rules(mode);
+            r.fragLimit = 0;
+            r.captureLimit = 0;
+            r.timeLimitSec = 0;
+            w.setRules(r);
+            NavGraph nav;
+            nav.build(*m, w.moveParams());
+            std::vector<std::unique_ptr<Bot>> bots;
+            for (int i = 0; i < 4; ++i) {
+                int id = w.addPlayer(botName(i), true, 2);
+                bots.push_back(std::make_unique<Bot>(id, 2, 100 + i));
+            }
+            w.restartMatch();
+            std::vector<Vec3> last(bots.size());
+            std::vector<int> still(bots.size(), 0);
+            int longest = 0;
+            for (int t = 0; t < 60 * 180; ++t) {
+                for (auto& b : bots) w.runPlayerCmd(b->playerId(), b->think(w, nav));
+                w.tick();
+                w.takeEvents();
+                if (t % 60) continue;
+                for (size_t i = 0; i < bots.size(); ++i) {
+                    const Player& p = w.players()[bots[i]->playerId()];
+                    const bool moved = length(p.pm.origin - last[i]) >= 40.0f;
+                    last[i] = p.pm.origin;
+                    still[i] = (!p.alive || moved) ? 0 : still[i] + 1;
+                    longest = std::max(longest, still[i]);
+                }
+            }
+            fprintf(stderr, "    %s %s: longest stand %d s\n", name, mode == GM_DM ? "dm" : "ctf", longest);
+            CHECK(longest < 20);  // a CTF defender may hold its base for a while, never for minutes
+        }
+    }
+}
+
 // The bright maps stay bright: at chest height over the walkable area, hardly any dark spots.
 TEST(bright_maps_have_no_dark_corners) {
     for (const char* name : {"longwave", "twinstudios", "relayfarm"}) {
